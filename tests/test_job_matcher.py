@@ -82,14 +82,50 @@ def test_match_resume_to_job_pipeline():
 
 
 def test_skill_synonyms_match_resume_evidence():
+    """Verify genuinely interchangeable synonyms produce direct matches."""
     score = JobMatcher.calculate_explainable_score(
-        resume_skills=["Excel", "Power BI", "Inventory Management"],
-        job_skills=["Advanced Excel", "Business Intelligence", "Inventory Management"],
-        resume_text="Excel PivotTables, Power BI dashboards, inventory management.",
-        job_text="Advanced Excel, Business Intelligence, Inventory Management",
+        resume_skills=["PowerBI", "Inventory Control", "Vendor Performance", "Postgres"],
+        job_skills=["Power BI", "Inventory Management", "Demand Forecasting", "Supplier Performance", "PostgreSQL"],
+        resume_text="PowerBI dashboards, Inventory Control, Demand Planning, Vendor Performance, Postgres.",
+        job_text="Power BI, Inventory Management, Demand Forecasting, Supplier Performance, PostgreSQL",
     )
-    assert score["matched_skills"] == ["Advanced Excel", "Business Intelligence", "Inventory Management"]
+    assert score["matched_skills"] == [
+        "Power BI",
+        "Inventory Management",
+        "Demand Forecasting",
+        "Supplier Performance",
+        "PostgreSQL",
+    ]
+    assert score["partially_matched_skills"] == []
     assert score["missing_skills"] == []
+
+
+def test_related_skills_are_partial_not_direct_matches():
+    """Verify related tools, concepts, metrics, and sub-skills classify as partial rather than direct matches."""
+    score = JobMatcher.calculate_explainable_score(
+        resume_skills=["Tableau", "Replenishment Planning", "SOH", "DOH", "Fill Rate", "Sourcing", "Excel"],
+        job_skills=[
+            "Business Intelligence",
+            "Demand Forecasting",
+            "Inventory Management",
+            "Supplier Performance",
+            "Procurement Analytics",
+            "Advanced Excel",
+        ],
+        resume_text="Tableau dashboards, Replenishment Planning, SOH, DOH, Fill Rate KPIs, Sourcing, Excel.",
+        job_text="Business Intelligence, Demand Forecasting, Inventory Management, Supplier Performance, Procurement Analytics, Advanced Excel",
+        job_title="Supply Chain Analyst",
+    )
+    assert score["matched_skills"] == []
+    assert set(score["partially_matched_skills"]) == {
+        "Business Intelligence",
+        "Demand Forecasting",
+        "Inventory Management",
+        "Supplier Performance",
+        "Procurement Analytics",
+        "Advanced Excel",
+    }
+    assert score["sub_scores"]["skills_alignment"] == 50.0
 
 
 def test_behavioral_evidence_is_partial_not_full_match():
@@ -135,6 +171,38 @@ def test_seniority_years_gap_is_reflected_when_available():
     assert score["required_years_experience"] == 5
     assert score["candidate_years_experience"] == 2
     assert score["sub_scores"]["seniority_experience_alignment"] == 75.0
+
+
+def test_senior_resume_title_does_not_override_experience_gap():
+    """Verify a senior resume title is still penalized when stated years fall below the JD requirement."""
+    underqualified = JobMatcher.calculate_explainable_score(
+        resume_skills=[],
+        job_skills=[],
+        resume_text="Senior Data Engineer with 2 years of analytics experience.",
+        job_text="Requires 8+ years of data engineering experience.",
+        job_title="Senior Data Engineer",
+    )
+    assert underqualified["required_years_experience"] == 8
+    assert underqualified["candidate_years_experience"] == 2
+    assert underqualified["sub_scores"]["seniority_experience_alignment"] == 60.0
+
+    qualified = JobMatcher.calculate_explainable_score(
+        resume_skills=[],
+        job_skills=[],
+        resume_text="Senior Data Engineer with 8 years of data engineering experience.",
+        job_text="Requires 8+ years of experience.",
+        job_title="Senior Data Engineer",
+    )
+    assert qualified["sub_scores"]["seniority_experience_alignment"] == 95.0
+
+    no_years_info = JobMatcher.calculate_explainable_score(
+        resume_skills=[],
+        job_skills=[],
+        resume_text="Senior Data Engineer leading cloud data systems.",
+        job_text="Senior Data Engineer managing enterprise pipelines.",
+        job_title="Senior Data Engineer",
+    )
+    assert no_years_info["sub_scores"]["seniority_experience_alignment"] == 95.0
 
 
 def test_ai_rewrite_guard_rejects_unsupported_metrics_and_tools():
@@ -404,3 +472,138 @@ def test_job_matcher_title_inference_and_override_apptest():
     assert latest_explicit["job_title_used_for_seniority"] == "Senior Supply Chain Strategist"
     history_df = at.dataframe[0].value
     assert history_df.iloc[0]["job_title"] == "Senior Supply Chain Strategist"
+
+
+def test_truth_shield_audit_telemetry_reports_approved_and_blocked():
+    """Verify match_resume_to_job surfaces non-sensitive Truth-Shield telemetry."""
+    from unittest.mock import MagicMock
+
+    mock_gemini = MagicMock()
+    mock_gemini.is_configured.return_value = True
+    mock_gemini.generate_json_response.return_value = (
+        {
+            "fit_summary": "Candidate aligns well on SQL and Python.",
+            "recommended_bullet_rewrites": [
+                {
+                    "original_theme": "Grounded",
+                    "suggested_rewrite": "Analyzed operational data using SQL and Python.",
+                    "justification": "Grounded tools.",
+                },
+                {
+                    "original_theme": "Hallucinated",
+                    "suggested_rewrite": "Reduced costs by 45% using Snowflake at Amazon.",
+                    "justification": "Fabricated claim.",
+                },
+            ],
+            "ats_tactical_tips": ["Focus on measurable SQL outcomes."],
+        },
+        True,
+        "✨ Generated with Gemini (gemini-3.5-flash)",
+    )
+
+    matcher = JobMatcher(gemini_service=mock_gemini)
+    res = matcher.match_resume_to_job(
+        resume_text="Analyzed operational data using SQL and Python.",
+        resume_skills=["SQL", "Python"],
+        job_text="Title: Data Analyst\nRequires SQL and Python.",
+    )
+    assert len(res["bullet_rewrites"]) == 1
+    audit = res["rewrite_audit"]
+    assert audit["mode"] == "ai_verified"
+    assert audit["submitted"] == 2
+    assert audit["approved"] == 1
+    assert audit["blocked"] == 1
+    assert "unverified_metric" in audit["blocked_reasons"]
+    assert "Snowflake" not in str(res["bullet_rewrites"])
+    assert "Amazon" not in str(audit)
+
+
+def test_instant_demo_mode_clean_db_and_load_sample_jd_apptest(tmp_path, monkeypatch):
+    """Verify Instant Demo Mode works on a clean empty DB and sidebar stats refresh live."""
+    from pathlib import Path
+    from streamlit.testing.v1 import AppTest
+
+    clean_db_path = tmp_path / "clean_demo.db"
+    monkeypatch.setenv("CAREERPILOT_DB_PATH", str(clean_db_path))
+
+    import app as career_app
+    # Built-in sample assets must always load cleanly even without files on disk
+    assert len(career_app.load_sample_text("sample_job.txt")) > 100
+    assert len(career_app.load_sample_file("sample_resume.pdf")) > 100
+
+    app_path = str(Path(__file__).resolve().parent.parent / "app.py")
+    at = AppTest.from_file(app_path, default_timeout=30)
+    at.run()
+    assert not at.exception
+
+    at.sidebar.radio[0].set_value("🎯 Job Matcher & ATS").run()
+    assert not at.exception
+
+    demo_btn = next((b for b in at.button if "Load Demo Profile & Sample JD" in b.label), None)
+    assert demo_btn is not None
+    demo_btn.click().run()
+    assert not at.exception
+
+    assert at.session_state.active_resume_id is not None
+    assert len(at.text_area[0].value.strip()) > 100
+
+    run_btn = next(b for b in at.button if "Run Job & ATS Match" in b.label)
+    run_btn.click().run()
+    assert not at.exception
+
+    # Sidebar stored records counter should refresh immediately in the same pass
+    sidebar_md = " ".join(m.value for m in at.sidebar.markdown)
+    assert "**Job Matches:** 1" in sidebar_md
+    assert "**Resumes Saved:** 1" in sidebar_md
+
+
+def test_all_five_modules_navigation_and_roadmap_pills_apptest(tmp_path, monkeypatch):
+    """Smoke test all five Streamlit modules end-to-end and verify Career Roadmap pill CSS class."""
+    from pathlib import Path
+    from streamlit.testing.v1 import AppTest
+
+    monkeypatch.setenv("CAREERPILOT_DB_PATH", str(tmp_path / "all_modules.db"))
+    app_path = str(Path(__file__).resolve().parent.parent / "app.py")
+    at = AppTest.from_file(app_path, default_timeout=30)
+    at.run()
+    assert not at.exception
+
+    # 1. Executive Dashboard: load sample resume
+    load_dash_btn = next(b for b in at.button if "Load Sample Resume Now" in b.label)
+    load_dash_btn.click().run()
+    assert not at.exception
+    assert at.session_state.active_resume_id is not None
+
+    # 2. Resume Intelligence: loads and displays sample analysis cleanly
+    at.sidebar.radio[0].set_value("📄 Resume Intelligence").run()
+    assert not at.exception
+
+    # 3. Job Matcher & ATS: Load Sample JD + Run match
+    at.sidebar.radio[0].set_value("🎯 Job Matcher & ATS").run()
+    load_jd_btn = next(b for b in at.button if "Load Sample JD" in b.label)
+    load_jd_btn.click().run()
+    run_match_btn = next(b for b in at.button if "Run Job & ATS Match" in b.label)
+    run_match_btn.click().run()
+    assert not at.exception
+    assert any(
+        "Truth-Shield Verification" in c.value
+        for c in list(at.caption) + list(at.info) + list(at.success)
+    )
+
+    # 4. Interview Coach: generate questions
+    at.sidebar.radio[0].set_value("🎤 Interview Coach").run()
+    gen_q_btn = next(b for b in at.button if "Generate Interview Questions" in b.label)
+    gen_q_btn.click().run()
+    assert not at.exception
+    assert len(at.session_state.current_interview_questions) >= 1
+
+    # 5. Career Roadmap: verify proven skill pills use pill-matched (not pill-match) & generate roadmap
+    at.sidebar.radio[0].set_value("🗺️ Career Roadmap").run()
+    assert not at.exception
+    roadmap_html = " ".join(m.value for m in at.markdown)
+    assert "pill-matched" in roadmap_html
+    assert "pill-match'" not in roadmap_html and 'pill-match"' not in roadmap_html
+    gen_rm_btn = next(b for b in at.button if "Generate Career Roadmap" in b.label)
+    gen_rm_btn.click().run()
+    assert not at.exception
+    assert at.session_state.current_roadmap is not None

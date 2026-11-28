@@ -37,11 +37,11 @@ if STYLE_PATH.exists():
 
 # Initialize Shared Services in Session State
 @st.cache_resource
-def get_database():
-    return Database(DATA_DIR / "careerpilot.db")
+def get_database(db_path: str = ""):
+    return Database(Path(db_path) if db_path else (DATA_DIR / "careerpilot.db"))
 
 
-db = get_database()
+db = get_database(os.environ.get("CAREERPILOT_DB_PATH", ""))
 
 def get_gemini_api_key() -> tuple[str, str]:
     """Load the key and preserve the exact source reported by the service helper."""
@@ -70,11 +70,91 @@ if "last_analyzed_file_sig" not in st.session_state:
     st.session_state.last_analyzed_file_sig = None
 
 
-# Helper to load sample files
+# Built-in fallback demonstration assets so live cloud/ephemeral deployments work without local fixtures
+_BUILTIN_SAMPLE_RESUME_TEXT = """ALEX MORGAN
+alex.morgan@email.com | (555) 234-5678 | San Francisco, CA | linkedin.com/in/alexmorgan
+EXECUTIVE SUMMARY
+Results-driven Senior Backend Engineer with 6+ years of experience architecting distributed cloud systems, high-throughput microservices, and automated data pipelines.
+CORE SKILLS
+- Programming Languages: Python, Go, SQL, Bash
+- Frameworks & Libraries: FastAPI, Flask, Django, Pandas, Pytest
+- Cloud & DevOps: AWS (EC2, S3, RDS, Lambda), Docker, Kubernetes, Terraform, CI/CD, GitHub Actions
+- Databases & Storage: PostgreSQL, Redis, MongoDB, Kafka, SQLite
+- Practices & Architecture: System Design, Microservices, Agile, REST APIs, Unit Testing, Code Review
+PROFESSIONAL EXPERIENCE
+Senior Software Engineer | CloudScale Systems Inc. | San Francisco, CA
+2021 - Present
+- Architected and deployed microservices backend handling 15M daily requests with 99.99% uptime SLA.
+- Reduced API p99 latency by 38% through Redis caching layers and PostgreSQL query index optimization.
+- Spearheaded company-wide migration to automated CI/CD pipelines via GitHub Actions, reducing deployment cycle from 45 minutes to 7 minutes.
+- Optimized AWS cloud resource provisioning using Terraform, cutting monthly infrastructure expenditures by $120,000.
+- Mentored 4 junior engineers and led bi-weekly technical architecture design reviews.
+Software Engineer | Apex Data Labs | Austin, TX
+2018 - 2021
+- Developed scalable REST APIs using Python and FastAPI serving over 800,000 active web users.
+- Automated data extraction pipelines with Pandas and Celery, accelerating analytics reporting by 45%.
+- Implemented comprehensive test suites achieving 92% code coverage using Pytest.
+- Collaborated with frontend engineers to build seamless state-synchronized interfaces.
+EDUCATION
+Bachelor of Science in Computer Science
+University of California, Berkeley | 2018"""
+
+_BUILTIN_SAMPLE_JOB_TEXT = """Title: Senior Backend Cloud Engineer
+Company: Horizon Cloud Innovations
+Location: Remote (US)
+
+About Horizon:
+Horizon Cloud Innovations powers enterprise infrastructure for modern fintech platforms. We are seeking a Senior Backend Cloud Engineer to drive the evolution of our high-volume financial transaction platform.
+
+What You Will Do:
+- Architect, build, and maintain resilient backend microservices in Python (FastAPI/Django).
+- Design and manage scalable PostgreSQL databases, Redis caching layers, and Kafka streaming pipelines.
+- Deploy and orchestrate services in Kubernetes on AWS infrastructure managed via Terraform.
+- Champion engineering excellence, automated testing (Pytest), CI/CD automation, and rigorous code reviews.
+- Troubleshoot production issues and collaborate with product teams on high-impact technical roadmaps.
+
+Requirements & Qualifications:
+- 5+ years of software engineering experience in backend or cloud systems.
+- Deep expertise with Python, REST APIs, and asynchronous programming.
+- Hands-on experience with AWS, Docker, Kubernetes, and Terraform.
+- Strong database knowledge including PostgreSQL query tuning and Redis cache management.
+- Experience with message queues or event streaming (Kafka, RabbitMQ, or Celery).
+- Proven ability to write clean, maintainable code with comprehensive unit testing.
+- Strong communication skills and cross-functional leadership ability."""
+
+
+def _build_builtin_sample_pdf() -> bytes:
+    import pymupdf
+
+    doc = pymupdf.open()
+    page = doc.new_page()
+    page.insert_text((50, 50), _BUILTIN_SAMPLE_RESUME_TEXT, fontsize=10)
+    pdf_bytes = doc.tobytes()
+    doc.close()
+    return pdf_bytes
+
+
+def _build_builtin_sample_docx() -> bytes:
+    from docx import Document
+
+    document = Document()
+    for line in _BUILTIN_SAMPLE_RESUME_TEXT.splitlines():
+        if line.strip():
+            document.add_paragraph(line)
+    buffer = io.BytesIO()
+    document.save(buffer)
+    return buffer.getvalue()
+
+
+# Helper to load sample files with in-memory fallback when local sample fixtures are absent
 def load_sample_file(filename: str) -> bytes:
     filepath = DATA_DIR / filename
     if filepath.exists():
         return filepath.read_bytes()
+    if filename == "sample_resume.pdf":
+        return _build_builtin_sample_pdf()
+    if filename == "sample_resume.docx":
+        return _build_builtin_sample_docx()
     return b""
 
 
@@ -82,6 +162,8 @@ def load_sample_text(filename: str) -> str:
     filepath = DATA_DIR / filename
     if filepath.exists():
         return filepath.read_text(encoding="utf-8")
+    if filename == "sample_job.txt":
+        return _BUILTIN_SAMPLE_JOB_TEXT
     return ""
 
 
@@ -173,13 +255,19 @@ with st.sidebar:
 
     st.divider()
 
-    # Database Quick Stats
-    stats = db.get_dashboard_stats()
-    st.markdown("### 📈 Stored Records")
-    st.write(f"- **Resumes Saved:** {stats['resumes_count']}")
-    st.write(f"- **Job Matches:** {stats['matches_count']}")
-    st.write(f"- **Interview Runs:** {stats['interviews_count']}")
-    st.write(f"- **Roadmaps:** {stats['roadmaps_count']}")
+    # Database Quick Stats (live placeholder refreshed after page actions)
+    sidebar_stats_placeholder = st.empty()
+
+    def render_sidebar_stats(placeholder) -> None:
+        current_stats = db.get_dashboard_stats()
+        with placeholder.container():
+            st.markdown("### 📈 Stored Records")
+            st.write(f"- **Resumes Saved:** {current_stats['resumes_count']}")
+            st.write(f"- **Job Matches:** {current_stats['matches_count']}")
+            st.write(f"- **Interview Runs:** {current_stats['interviews_count']}")
+            st.write(f"- **Roadmaps:** {current_stats['roadmaps_count']}")
+
+    render_sidebar_stats(sidebar_stats_placeholder)
 
     if st.button("🗑️ Clear Active Session", width="stretch"):
         st.session_state.active_resume_data = None
@@ -539,7 +627,29 @@ elif nav_selection == "🎯 Job Matcher & ATS":
             index=default_index,
         )
     else:
-        st.warning("Please upload or load a resume first in the Resume Intelligence tab.")
+        st.warning("No saved resume found yet. Upload yours in Resume Intelligence or start instantly below:")
+        if st.button("🚀 Load Demo Profile & Sample JD", type="secondary", width="stretch", key="job_matcher_instant_demo_btn"):
+            sample_pdf = load_sample_file("sample_resume.pdf")
+            if sample_pdf:
+                text, ftype = DocumentParser.extract_text(sample_pdf, "sample_resume.pdf")
+                analyzer = ResumeAnalyzer(st.session_state.gemini_service)
+                parsed = analyzer.analyze_resume(text, "sample_resume.pdf")
+                res_id = db.save_resume(
+                    filename="sample_resume.pdf",
+                    file_type=ftype,
+                    raw_text=text,
+                    candidate_name=parsed.get("candidate_name", "Alex Morgan"),
+                    parsed_data=parsed,
+                )
+                st.session_state.active_resume_data = parsed
+                st.session_state.active_resume_text = text
+                st.session_state.active_resume_id = res_id
+                st.session_state.last_analyzed_file_sig = "sample_resume.pdf"
+                sample_jd = load_sample_text("sample_job.txt")
+                st.session_state.cached_jd_text = sample_jd
+                st.session_state.job_description_input = sample_jd
+                st.session_state.target_job_title_input = ""
+                st.rerun()
 
     col_jd_head, col_demo_job, col_clear_job = st.columns([3, 1, 1])
     with col_jd_head:
@@ -692,7 +802,22 @@ elif nav_selection == "🎯 Job Matcher & ATS":
         kw_pills = " ".join([f"<span class='skill-pill pill-neutral'>{html.escape(str(kw))}</span>" for kw in m.get("top_keywords", [])])
         st.markdown(kw_pills, unsafe_allow_html=True)
 
-        # Tactical Bullet Rewrites if available
+        # Truth-Shield Verification Summary & Tactical Bullet Rewrites
+        audit = m.get("rewrite_audit", {})
+        if audit.get("mode") == "ai_verified":
+            blocked = int(audit.get("blocked", 0))
+            approved = int(audit.get("approved", 0))
+            reasons = ", ".join(audit.get("blocked_reasons", []))
+            if blocked > 0:
+                st.info(
+                    f"🛡️ **Truth-Shield Verification:** Approved {approved} evidence-grounded rewrite(s) · "
+                    f"Blocked {blocked} unverified claim(s) ({reasons})."
+                )
+            else:
+                st.success(f"🛡️ **Truth-Shield Verification:** Approved {approved} grounded rewrite(s) · 0 fabricated claims detected.")
+        else:
+            st.caption("🛡️ **Truth-Shield Verification:** Active — All ATS scoring and recommendations are strictly grounded in resume evidence.")
+
         if m.get("bullet_rewrites"):
             st.markdown("#### ✏️ AI Bullet Point Rewrite Recommendations")
             for rw in m["bullet_rewrites"]:
@@ -931,7 +1056,7 @@ elif nav_selection == "🗺️ Career Roadmap":
         st.success(f"**Loaded Profile:** {cand_name} (ID #{st.session_state.active_resume_id})")
         if current_skills:
             st.write(f"**Verified Proven Skills ({len(current_skills)}):**")
-            pills = " ".join([f"<span class='skill-pill pill-match'>{html.escape(str(s))}</span>" for s in current_skills])
+            pills = " ".join([f"<span class='skill-pill pill-matched'>{html.escape(str(s))}</span>" for s in current_skills])
             st.markdown(pills, unsafe_allow_html=True)
             st.caption("✅ Proven skills will be respected and excluded from critical prerequisites.")
         else:
@@ -1024,6 +1149,9 @@ elif nav_selection == "🗺️ Career Roadmap":
             st.subheader("📚 Recommended Certifications & Resources")
             for res in rm["recommended_certifications_and_resources"]:
                 st.markdown(f"- 📖 {res}")
+
+# Refresh sidebar record counters so any save/delete in the current pass reflects immediately
+render_sidebar_stats(sidebar_stats_placeholder)
 
 # VibeForge submission attribution
 st.divider()

@@ -9,18 +9,44 @@ from src.resume_analyzer import COMPILED_SKILL_PATTERNS, TAXONOMY_SKILLS
 class JobMatcher:
     """Match resume evidence to job requirements with transparent scoring."""
 
+    # Strictly interchangeable skill equivalents ONLY (direct match)
     SKILL_SYNONYMS = {
-        "advanced excel": ["excel", "pivot tables", "pivottables", "vlookup", "xlookup"],
-        "excel": ["advanced excel", "pivottables", "pivot tables", "vlookup", "xlookup"],
-        "power bi": ["powerbi", "business intelligence", "bi dashboards"],
-        "business intelligence": ["power bi", "powerbi", "tableau"],
-        "inventory management": ["inventory optimization", "soh", "doh", "instock", "stock availability"],
-        "demand forecasting": ["forecasting", "replenishment planning", "demand planning"],
-        "procurement analytics": ["procurement", "sourcing", "purchase orders", "po ageing", "po aging"],
-        "po lifecycle management": ["purchase orders", "purchase order", "po lifecycle", "po revisions"],
-        "purchase orders": ["purchase order", "po lifecycle", "po revisions"],
-        "supplier performance": ["supplier lead time", "lead time", "on-time delivery", "fill rate", "vendor performance"],
-        "analytical skills": ["analysis", "analyzed", "analysed", "data-driven", "identified trends"],
+        "advanced excel": ["advanced ms excel", "ms excel advanced", "microsoft excel advanced"],
+        "excel": ["ms excel", "microsoft excel", "advanced excel"],
+        "pivottables": ["pivot tables"],
+        "pivot tables": ["pivottables"],
+        "power bi": ["powerbi", "power-bi", "ms power bi", "microsoft power bi"],
+        "business intelligence": ["bi"],
+        "inventory management": ["inventory control", "stock management"],
+        "demand forecasting": ["demand planning", "demand forecast"],
+        "procurement analytics": ["spend analytics", "procurement analysis", "purchasing analytics"],
+        "po lifecycle management": ["po lifecycle", "purchase order lifecycle", "purchase order management", "po management"],
+        "purchase orders": ["purchase order"],
+        "supplier performance": ["vendor performance", "supplier evaluation", "vendor evaluation"],
+        "analytical skills": ["quantitative analysis", "analytical abilities"],
+        "postgresql": ["postgres"],
+        "go": ["golang"],
+        "golang": ["go"],
+        "gcp": ["google cloud", "google cloud platform"],
+        "google cloud": ["gcp", "google cloud platform"],
+        "ci/cd": ["ci/cd pipelines"],
+        "kubernetes": ["k8s"],
+        "scikit-learn": ["sklearn"],
+        "rest apis": ["rest api", "restful apis"],
+        "object-oriented programming": ["oop"],
+    }
+    # Related tools, concepts, metrics, or sub-skills (classified as partial evidence, never full direct match)
+    RELATED_SKILL_EVIDENCE = {
+        "advanced excel": ["excel", "pivottables", "pivot tables", "vlookup", "xlookup", "power query", "vba"],
+        "power bi": ["business intelligence", "bi dashboards", "dax", "power query"],
+        "business intelligence": ["power bi", "powerbi", "tableau", "looker", "qlik", "qlikview", "bi dashboards", "kpi reporting", "dashboards"],
+        "inventory management": ["inventory optimization", "soh", "doh", "instock", "stock availability", "stockouts", "replenishment planning"],
+        "demand forecasting": ["forecasting", "replenishment planning", "replenishment", "inventory planning"],
+        "procurement analytics": ["procurement", "sourcing", "purchase orders", "po aging", "po ageing", "po lifecycle management", "vendor management"],
+        "po lifecycle management": ["purchase orders", "purchase order", "po revisions", "po aging", "po ageing", "po status"],
+        "purchase orders": ["po lifecycle management", "po lifecycle", "po revisions", "po aging", "po ageing"],
+        "supplier performance": ["supplier lead time", "lead time", "on-time delivery", "fill rate", "supplier management", "vendor management"],
+        "analytical skills": ["analysis", "analyzed", "analysed", "data analysis", "data-driven", "identified trends", "business analytics"],
     }
     BEHAVIORAL_EVIDENCE = {
         "communication": ["stakeholder", "stakeholders", "coordinated", "collaborated", "presented", "reported", "communicated"],
@@ -76,7 +102,7 @@ class JobMatcher:
     def _skill_evidence(
         cls, skill: str, resume_skills: List[str], resume_text: str
     ) -> Tuple[str, Optional[str]]:
-        """Classify a requirement as direct, related behavioral evidence, or missing."""
+        """Classify a requirement as direct match, related partial evidence, or missing."""
         key = skill.casefold().strip()
         normalized_skills = {str(item).casefold().strip() for item in (resume_skills or [])}
         if key in normalized_skills:
@@ -84,11 +110,15 @@ class JobMatcher:
 
         aliases = cls.SKILL_SYNONYMS.get(key, [])
         if any(alias.casefold() in normalized_skills for alias in aliases):
-            return "matched", "Equivalent skill or accepted synonym appears in extracted resume skills"
+            return "matched", "Interchangeable synonym appears in extracted resume skills"
 
         text = (resume_text or "").casefold()
         if cls._contains_phrase(text, key) or any(cls._contains_phrase(text, alias) for alias in aliases):
-            return "matched", "Skill or equivalent wording appears in resume text"
+            return "matched", "Skill or interchangeable synonym appears in resume text"
+
+        related_terms = cls.RELATED_SKILL_EVIDENCE.get(key, [])
+        if any(term.casefold() in normalized_skills or cls._contains_phrase(text, term) for term in related_terms):
+            return "partial", "Related tool, metric, or sub-skill appears, but the exact requirement is not stated"
 
         behavioral_terms = cls.BEHAVIORAL_EVIDENCE.get(key, [])
         if any(cls._contains_phrase(text, term) for term in behavioral_terms):
@@ -187,22 +217,26 @@ class JobMatcher:
         title = cls._resolve_job_title(job_text, job_title)
         senior_job = bool(re.search(r"\b(senior|lead|principal|staff|architect|director|head)\b", title, re.I))
         senior_resume = bool(re.search(r"\b(senior|lead|principal|staff|architect|head)\b", resume_text or "", re.I))
-        required_years_match = re.search(r"(\d+)\+?\s*years?(?:\s+of)?\s+experience", job_text or "", re.I)
+        required_years_match = re.search(
+            r"(\d+)\+?\s*years?(?:\s+of)?\s+(?:[a-zA-Z-]+\s+){0,3}?experience",
+            job_text or "", re.I
+        )
         candidate_years_match = re.search(
-            r"(\d+(?:\.\d+)?)\+?\s*years?(?:\s+of)?\s+(?:professional\s+)?experience",
+            r"(\d+(?:\.\d+)?)\+?\s*years?(?:\s+of)?\s+(?:[a-zA-Z-]+\s+){0,3}?experience",
             resume_text or "", re.I
         )
         required_years = int(required_years_match.group(1)) if required_years_match else None
         candidate_years = float(candidate_years_match.group(1)) if candidate_years_match else None
 
-        if not senior_job:
+        if required_years is not None and candidate_years is not None and candidate_years < required_years:
+            gap = required_years - candidate_years
+            experience_score = max(45.0, 90.0 - gap * 5)
+        elif not senior_job:
             experience_score = 90.0
         elif senior_resume:
             experience_score = 95.0
         elif required_years is not None and candidate_years is not None:
-            experience_score = 90.0 if candidate_years >= required_years else max(
-                65.0, 90.0 - (required_years - candidate_years) * 5
-            )
+            experience_score = 90.0
         else:
             experience_score = 75.0
 
@@ -380,10 +414,10 @@ class JobMatcher:
         return False
 
     @staticmethod
-    def _safe_ai_rewrites(rewrites: Any, resume_text: str) -> List[Dict[str, str]]:
-        """Fail-closed verification rejecting unsupported tools, employers, qualifications, dates, metrics, or claims."""
+    def _audit_ai_rewrites(rewrites: Any, resume_text: str) -> Tuple[List[Dict[str, str]], Dict[str, Any]]:
+        """Fail-closed verification returning safe rewrites and non-sensitive audit telemetry."""
         if not isinstance(rewrites, list):
-            return []
+            return [], {"submitted": 0, "approved": 0, "blocked": 0, "blocked_reasons": []}
         source_raw = resume_text or ""
         source = source_raw.lower()
         source_metrics = set(JobMatcher._extract_metric_tokens(source))
@@ -393,19 +427,24 @@ class JobMatcher:
         source_alnum_codes = set(re.findall(r"\b[a-z]+\d+[a-z0-9]*\b", source))
 
         safe = []
+        blocked_reasons: List[str] = []
+        submitted = 0
         for item in rewrites:
             if not isinstance(item, dict):
                 continue
+            submitted += 1
             draft = str(item.get("suggested_rewrite", "")).strip()
             # Strip leading list bullet glyphs so first real word stays at index 0 cleanly
             draft_clean = re.sub(r"^[\s•\-\*]+", "", draft).strip()
             if len(draft_clean.split()) < 3:
+                blocked_reasons.append("empty_or_trivial")
                 continue
             draft_lower = draft_clean.lower()
 
             # 1. Metrics, spelled quantifiers, and number-unit context verification
             draft_metrics = JobMatcher._extract_metric_tokens(draft_clean)
             if any(metric not in source_metrics for metric in draft_metrics):
+                blocked_reasons.append("unverified_metric")
                 continue
             unit_pairs = re.findall(
                 r"\b(\d+(?:,\d{3})*(?:\.\d+)?)\+?\s+(years?|yrs?|months?|mos?|weeks?|days?|hours?|minutes?|ms|seconds?|users?|clients?|customers?|engineers?|analysts?|people|teams?|verticals?|skus?|percent|projects?|pipelines?|models?|dashboards?|reports?|tables?|databases?|records?|orders?|contracts?|vendors?|suppliers?|stores?|regions?|categories?|departments?|employees?|associates?|transactions?|requests?)\b",
@@ -424,28 +463,34 @@ class JobMatcher:
                     unit_mismatch = True
                     break
             if unit_mismatch:
+                blocked_reasons.append("unverified_metric_unit")
                 continue
             if any(
                 JobMatcher._contains_phrase(draft_lower, q) and not JobMatcher._contains_phrase(source, q)
                 for q in JobMatcher._SPELLED_QUANTIFIERS
             ):
+                blocked_reasons.append("unverified_quantifier")
                 continue
 
             # 2. Date ranges, months, quarters, and duration words
             date_ranges = re.findall(r"\b(?:19|20)\d{2}\s*(?:-|–|to)\s*(?:(?:19|20)\d{2}|present|current)\b", draft_lower)
             if any(re.sub(r"\s+", " ", dr) not in re.sub(r"\s+", " ", source) for dr in date_ranges):
+                blocked_reasons.append("unverified_date")
                 continue
             if any(
                 JobMatcher._contains_phrase(draft_lower, m) and not JobMatcher._contains_phrase(source, m)
                 for m in JobMatcher._MONTH_TERMS
             ):
+                blocked_reasons.append("unverified_date")
                 continue
             if re.search(
                 r"\bMay\b(?=\s+(?:19|20)?\d{2,4}|\s*[-–,]|\s+(?:to|through|until))|(?:\bin|from|since|until|before|after)\s+May\b",
                 draft_clean,
             ) and not re.search(r"(?:\bin\s+May\b|\bMay\b)", source_raw):
+                blocked_reasons.append("unverified_date")
                 continue
             if any(w in draft_lower for w in ("decade", "decades")) and "decade" not in source:
+                blocked_reasons.append("unverified_date")
                 continue
 
             # 3. Tools, acronyms (including plural/alphanumeric), and CamelCase tokens
@@ -455,20 +500,25 @@ class JobMatcher:
                 and not JobMatcher._contains_phrase(source, skill.lower())
             ]
             if unsupported_tools:
+                blocked_reasons.append("unverified_tool")
                 continue
             if any(
                 JobMatcher._contains_phrase(draft_lower, tool) and not JobMatcher._contains_phrase(source, tool)
                 for tool in JobMatcher._EXTENDED_TOOLS
             ):
+                blocked_reasons.append("unverified_tool")
                 continue
             acronyms = re.findall(r"\b[A-Z][A-Z0-9]{1,7}s?\b", draft_clean)
             if any(not JobMatcher._term_in_source(acr.lower(), source) for acr in acronyms):
+                blocked_reasons.append("unverified_acronym")
                 continue
             draft_alnum_codes = set(re.findall(r"\b[a-z]+\d+[a-z0-9]*\b", draft_lower))
             if any(code not in source_alnum_codes for code in draft_alnum_codes):
+                blocked_reasons.append("unverified_tool")
                 continue
             camel_tokens = re.findall(r"\b(?:[A-Z][a-z]+[A-Z][A-Za-z0-9]*|[a-z]+[A-Z][A-Za-z0-9]*)\b", draft_clean)
             if any(not JobMatcher._contains_phrase(source, tok.lower()) for tok in camel_tokens):
+                blocked_reasons.append("unverified_tool")
                 continue
 
             # 4. Qualifications, credentials, degrees, clearances
@@ -476,6 +526,7 @@ class JobMatcher:
                 JobMatcher._contains_phrase(draft_lower, qual) and not JobMatcher._contains_phrase(source, qual)
                 for qual in JobMatcher._QUALIFICATION_TERMS
             ):
+                blocked_reasons.append("unverified_qualification")
                 continue
 
             # 5. Employers & mid-sentence capitalized proper nouns (handling slashes and possessives)
@@ -483,6 +534,7 @@ class JobMatcher:
                 JobMatcher._contains_phrase(draft_lower, des) and not JobMatcher._contains_phrase(source, des)
                 for des in JobMatcher._EMPLOYER_DESIGNATORS
             ):
+                blocked_reasons.append("unverified_employer")
                 continue
             employer_cues = [
                 ent.strip(" .,-")
@@ -493,6 +545,7 @@ class JobMatcher:
                 if ent.strip(" .,-")
             ]
             if any(not JobMatcher._term_in_source(ent.lower(), source) for ent in employer_cues):
+                blocked_reasons.append("unverified_employer")
                 continue
             sentences = re.split(r"(?<=[.!?])\s+", draft_clean)
             ungrounded_proper = False
@@ -517,11 +570,13 @@ class JobMatcher:
                 if ungrounded_proper:
                     break
             if ungrounded_proper:
+                blocked_reasons.append("unverified_entity")
                 continue
 
             # 6. Strict fail-closed lexical grounding: ALL non-neutral factual tokens must be grounded
             draft_content_words = re.findall(r"[a-z]{3,}", draft_lower)
             if not draft_content_words:
+                blocked_reasons.append("empty_or_trivial")
                 continue
             has_ungrounded_token = False
             for word in draft_content_words:
@@ -536,6 +591,7 @@ class JobMatcher:
                     has_ungrounded_token = True
                     break
             if has_ungrounded_token:
+                blocked_reasons.append("ungrounded_claim")
                 continue
 
             safe.append({
@@ -543,6 +599,19 @@ class JobMatcher:
                 "suggested_rewrite": draft,
                 "justification": str(item.get("justification", "")),
             })
+
+        audit = {
+            "submitted": submitted,
+            "approved": len(safe),
+            "blocked": len(blocked_reasons),
+            "blocked_reasons": sorted(set(blocked_reasons)),
+        }
+        return safe, audit
+
+    @staticmethod
+    def _safe_ai_rewrites(rewrites: Any, resume_text: str) -> List[Dict[str, str]]:
+        """Fail-closed verification rejecting unsupported tools, employers, qualifications, dates, metrics, or claims."""
+        safe, _ = JobMatcher._audit_ai_rewrites(rewrites, resume_text)
         return safe
 
     def match_resume_to_job(
@@ -606,9 +675,11 @@ class JobMatcher:
             )
             if is_ai and isinstance(ai_data, dict):
                 result["fit_summary"] = str(ai_data.get("fit_summary", ""))
-                result["bullet_rewrites"] = self._safe_ai_rewrites(
+                safe_rewrites, rewrite_audit = self._audit_ai_rewrites(
                     ai_data.get("recommended_bullet_rewrites", []), resume_text
                 )
+                result["bullet_rewrites"] = safe_rewrites
+                result["rewrite_audit"] = {"mode": "ai_verified", **rewrite_audit}
                 tips = ai_data.get("ats_tactical_tips", [])
                 if isinstance(tips, list):
                     result["recommendations"] = [str(tip) for tip in tips if isinstance(tip, str)] + recommendations
@@ -616,6 +687,13 @@ class JobMatcher:
                 result["provider_note"] = note
                 return result
 
+        result["rewrite_audit"] = {
+            "mode": "deterministic",
+            "submitted": 0,
+            "approved": 0,
+            "blocked": 0,
+            "blocked_reasons": [],
+        }
         result["is_ai_generated"] = False
         result["provider_note"] = "Deterministic rule-based matching; AI semantic enrichment is unavailable."
         return result

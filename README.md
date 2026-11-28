@@ -1,77 +1,82 @@
 # CareerPilot AI 🚀
-> **Your Career. Your Potential. Powered by AI.**
+> **Your Career. Your Potential. Powered by AI — With Zero Fabrication.**
 
-[![CI Test Suite](https://img.shields.io/badge/pytest-60%20passed-brightgreen.svg)](tests/)
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-Streamlit%20Cloud-FF4B4B?style=for-the-badge&logo=streamlit)](https://careerpilot-ai-mohammad.streamlit.app/)
+[![CI Test Suite](https://img.shields.io/badge/pytest-104%2B%20passed-brightgreen.svg)](tests/)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-blue.svg)](https://www.python.org/)
-[![Streamlit App](https://img.shields.io/badge/Streamlit-1.40+-FF4B4B.svg)](https://streamlit.io/)
-[![Google GenAI](https://img.shields.io/badge/Gemini%20API-Free--Tier%20Ready-orange.svg)](https://aistudio.google.com/)
+[![Google GenAI](https://img.shields.io/badge/Gemini%20API-Failover%20Ready-orange.svg)](https://aistudio.google.com/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-purple.svg)](LICENSE)
 
-CareerPilot AI is an autonomous, production-grade career acceleration platform built with Python and Streamlit. It empowers candidates to analyze resumes, benchmark against competitive job descriptions, pass Applicant Tracking Systems (ATS) ethically, simulate rigorous technical interviews, and chart clear skill development roadmaps.
+**Live Application:** [https://careerpilot-ai-mohammad.streamlit.app/](https://careerpilot-ai-mohammad.streamlit.app/)  
+**Competition Track:** VibeForge 2026 (Built by Mohammad Kattubadi)  
+**2-Minute Video Pitch:** *Ready for recording using the structured live walkthrough — link to be attached prior to final form submission.*
+
+CareerPilot AI is an evidence-backed, production-grade career acceleration platform built with Python and Streamlit. It analyzes PDF/DOCX resumes, benchmarks job fit transparently, enforces strict anti-fabrication AI guardrails, simulates role-calibrated STAR interviews, and generates personalized skill roadmaps.
+
+---
+
+## 🛠️ Built for VibeForge 2026: AI Engineering, Prompting & Guardrails
+
+Rather than shipping an unverified LLM wrapper that invents fake keywords or credentials to inflate ATS scores, CareerPilot AI combines **Google Gemini** with **deterministic verification logic** steered through iterative human-in-the-loop audits:
+
+1. **Multi-Stage Model Failover & Deterministic Continuity:**  
+   Every AI workflow follows a strict availability hierarchy (`gemini-3.5-flash` $\rightarrow$ `gemini-3.5-flash-lite` $\rightarrow$ **Deterministic Rule-Based Engine**), explicitly labeling the active provider badge on every result (`✨ Generated with Gemini` vs. `⚙️ Deterministic Fallback`).
+2. **Fail-Closed Anti-Fabrication Firewall ("Truth-Shield"):**  
+   During adversarial prompt audits, we found that generic LLM bullet-rewrite prompts frequently invent metrics (`$500K savings`, `40% boost`), tools (`Kubernetes`, `Snowflake`), employers, dates, or certifications. `JobMatcher._safe_ai_rewrites()` inspects every Gemini bullet draft against the source resume and automatically blocks any claim introducing unverified numbers/units, acronyms, out-of-taxonomy tools, named employers, credentials, dates, or ungrounded achievement claims.
+3. **Explainable Sub-Skill Precision & Partial Evidence:**  
+   Instead of blind exact-string sets or misleading synonyms, CareerPilot AI separates genuinely interchangeable synonyms (`PowerBI` $\leftrightarrow$ `Power BI`) from related tools/metrics (`Tableau` $\rightarrow$ `Business Intelligence`, `SOH/DOH` $\rightarrow$ `Inventory Management`, stakeholder coordination $\rightarrow$ `Communication`), scoring partial evidence transparently at 50% weight with explicit reasoning.
+4. **Prompt Security & Credential Hygiene:**  
+   Untrusted resume and job description inputs are delimited via XML tags and HTML-escaped prior to rendering; API credentials load strictly from `st.secrets` or environment variables with automatic log redaction and zero exposed UI key inputs.
 
 ---
 
 ## 🌟 Key Features
 
 ### 1. 📄 Resume Intelligence
-* **PDF & DOCX Extraction:** Native text parsing with validation and contact extraction powered by PyMuPDF and `python-docx`.
-* **Deep Skill Extraction:** Automatic classification across languages, frameworks, cloud platforms, databases, and methodologies.
-* **Impact & Strength Scoring:** Evaluates quantifiable business metrics (%, $, scale), action verb density, and structural clarity.
-* **Resume Quality Score:** 0–100 benchmark score with actionable suggestions.
+* **Validated PDF & DOCX Extraction:** Native text extraction with magic-byte validation, UTF-8 BOM tolerance for mobile PDF exports, and DOCX zip-bomb checks powered by `pymupdf` and `python-docx`.
+* **Multi-Domain Skill Extraction:** Classifies software engineering, cloud/DevOps, data analytics, BI (`Power BI`, `Tableau`, `Advanced Excel`), and supply chain/procurement (`Inventory Management`, `Demand Forecasting`, `PO Lifecycle Management`, `SOH`/`DOH`) skills.
+* **Impact & Strength Scoring:** Evaluates quantifiable business metrics (`%`, `$`, scale), action verb density, and structural clarity.
 
-### 2. 🎯 Job Matcher & Explainable Fit
-* **Requirements Extraction:** Pulls required skills, experience thresholds, and responsibilities from any job posting.
-* **Explainable Scoring:** Transparent 3-component formula:
-  * **Skills Alignment (55% weight)**
-  * **ATS Keyword Density (25% weight)**
-  * **Seniority Alignment (20% weight)**
-* **Visual Skill Breakdown:** Interactive green (matched) and red (missing) skill pills.
+### 2. 🎯 Job Matcher & Explainable ATS Fit
+* **Automatic Job Title Inference & Years Alignment:** Infers target titles directly from job descriptions when omitted while validating stated experience gaps—preventing inflated seniority scores even when candidates hold senior titles with insufficient years.
+* **Explainable Weighted Formula:**
+  * **Skills Alignment (55% weight):** Direct matches (`1.0`), partial related/behavioral evidence (`0.5`), missing (`0.0`).
+  * **ATS Keyword Overlap (25% weight):** Frequency-ranked domain keywords retaining critical short acronyms (`PO`, `BI`, `AI`, `ML`).
+  * **Seniority & Experience Alignment (20% weight):** Evaluated strictly against target role title and stated years.
+* **Truth-Shield Bullet Audit & Persisted History:** Verifies optional Gemini rewrites against source evidence and displays historical match evaluations per candidate.
 
-### 3. 🛡️ Ethical ATS Optimizer
-* **Keyword Gap Analysis:** High-frequency job keyword density comparison.
-* **Tactical Bullet Point Rewrites:** Suggests impactful rewording based on the Google XYZ formula (`Accomplished [X] measured by [Y] by doing [Z]`).
-* **Anti-Fabrication Guardrail:** Strict ethical policy that prevents qualification invention and encourages honest positioning.
+### 3. 🎤 Interactive Interview Coach
+* **Role & Custom-Position Simulation:** Generates technical, analytical, and behavioral STAR questions tailored to Backend, Full Stack, Data Science, DevOps, Data Analyst, Supply Chain Analyst, and custom titles.
+* **3-Dimensional Rubric:** Scores answers across **Relevance (0–100)**, **Clarity (0–100)**, and **Completeness (0–100)** with STAR component detection.
 
-### 4. 🎤 Interactive Interview Coach
-* **Role-Specific Simulation:** Generates technical, system design, and behavioral questions across Backend, Full Stack, Data Science, DevOps, and custom roles.
-* **3-Dimensional Rubric:** Scores answers on **Relevance (0–100)**, **Clarity (0–100)**, and **Completeness (0–100)**.
-* **STAR Framework Detection:** Validates the presence of **Situation**, **Task**, **Action**, and **Result** components.
+### 4. 🗺️ Personalized Career Roadmap & Velocity Planner
+* **Candidate-Aware Skill Gap Analysis:** Excludes verified resume skills (including synonym matches) from critical gaps.
+* **Prioritized P0/P1/P2 Milestones:** Builds 3, 6, or 12-month development plans with concrete action items and capstone projects.
 
-### 5. 🗺️ Career Roadmap & Velocity Planner
-* **Skill Gap Benchmarking:** Identifies exact missing competencies against industry standards.
-* **Priority Categorization:** Categorizes goals into **P0 (Critical)**, **P1 (Important)**, and **P2 (Nice-to-Have)**.
-* **Actionable Milestones:** Phased 3, 6, or 12-month development plans with concrete capstone projects and certifications.
-
-### 6. 📊 Executive Dashboard & SQLite Persistence
-* Unified SQLite database persisting resumes, job matches, interview evaluations, and roadmaps.
-* Aggregated metrics (total resumes, average match score, interview run statistics).
+### 5. 📊 Executive Dashboard & SQLite Persistence
+* Unified SQLite database (`WAL` mode + foreign keys) persisting resumes, job matches, interview runs, and career roadmaps with GDPR/CCPA cascade deletion.
 
 ---
 
-## 🏗️ Architecture & Approved Stack
+## 🏗️ Project Architecture
 
-```
+```text
 careerpilot-ai/
-├── .github/workflows/ci.yml   # GitHub Actions CI matrix
-├── .streamlit/config.toml      # Theme & server configuration
-├── assets/style.css            # Executive styling and metric card CSS
-├── data/                       # Sample files & SQLite storage
-│   ├── sample_resume.pdf       # Sample demonstration PDF
-│   ├── sample_resume.docx      # Sample demonstration DOCX
-│   ├── sample_job.txt          # Sample job posting
-│   └── careerpilot.db          # SQLite database
+├── .github/workflows/ci.yml   # GitHub Actions CI matrix (Python 3.11, 3.12, 3.13)
+├── .streamlit/config.toml      # Security headers (CORS, XSRF, 10MB max upload)
+├── assets/style.css            # Custom metric cards & pill badges
 ├── src/                        # Modular engine components
-│   ├── database.py             # SQLite persistence layer
-│   ├── document_parser.py      # PyMuPDF & docx parser with validation
-│   ├── gemini_service.py       # Google GenAI integration + deterministic fallback
-│   ├── resume_analyzer.py      # Resume intelligence & scoring
-│   ├── job_matcher.py          # Explainable job matcher & ATS optimizer
-│   ├── interview_coach.py      # Role-specific question bank & STAR evaluator
-│   └── career_roadmap.py       # Skill gap & prioritized milestones engine
-├── tests/                      # Automated test suite (27 tests)
-├── app.py                      # Main Streamlit Application
+│   ├── database.py             # SQLite persistence & cascade cleanup
+│   ├── document_parser.py      # PyMuPDF & python-docx parser with security checks
+│   ├── gemini_service.py       # Google GenAI integration + failover + key redaction
+│   ├── resume_analyzer.py      # Multi-domain taxonomy & scoring engine
+│   ├── job_matcher.py          # Explainable matcher + Truth-Shield rewrite guard
+│   ├── interview_coach.py      # Domain-aware question generator & STAR rubric
+│   └── career_roadmap.py       # Personalized P0/P1/P2 roadmap builder
+├── tests/                      # Automated pytest & Streamlit AppTest suite
+├── app.py                      # Main Streamlit application & Instant Demo flow
 ├── requirements.txt            # Dependency manifest
-├── LIMITATIONS.md              # Known limitations report
+├── LIMITATIONS.md              # Engineering trade-offs & known limitations
 └── README.md                   # Documentation
 ```
 
@@ -81,91 +86,48 @@ careerpilot-ai/
 
 ### 1. Prerequisites
 * Python 3.11, 3.12, or 3.13
-* Git
 
-### 2. Clone the Repository & Setup Virtual Environment
+### 2. Setup Environment
 ```bash
-git clone https://github.com/your-username/careerpilot-ai.git
-cd careerpilot-ai
-
-# Create virtual environment
+git clone https://github.com/kattubadimohammad/CareerPilot-AI.git
+cd CareerPilot-AI
 python -m venv .venv
-
-# Activate virtual environment
-# Windows:
-.venv\Scripts\activate
-# macOS/Linux:
-source .venv/bin/activate
-
-# Install dependencies
+# Windows: .venv\Scripts\activate
+# macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
 ### 3. Configure Gemini API (Optional)
-CareerPilot AI runs out-of-the-box in **Deterministic Fallback Mode** without any API key. To unlock generative AI reasoning:
+CareerPilot AI works standalone in **Deterministic Fallback Mode** out of the box (and ships with built-in instant sample resumes & job descriptions for zero-friction evaluation). To enable Gemini enrichment:
 ```bash
-# Copy example configuration
 cp .env.example .env
-
-# Set your API key in .env or provide it directly in the Streamlit UI sidebar:
-GEMINI_API_KEY="AIzaSy..."
+# Add GEMINI_API_KEY="AIza..." (or configure via Streamlit Community Cloud Secrets)
 ```
-*(Get a free Gemini API key at [Google AI Studio](https://aistudio.google.com/))*
 
-### 4. Run the Application
+### 4. Run Locally or via Docker
 ```bash
 streamlit run app.py
+# Or using Docker:
+docker build -t careerpilot-ai .
+docker run -p 8501:8501 -e GEMINI_API_KEY="your_key" careerpilot-ai
 ```
-Open [http://localhost:8501](http://localhost:8501) in your browser.
 
 ---
 
-## 🧪 Running Automated Tests
+## 🧪 Automated Test Suite
 
-The application features a complete test suite with **60 automated tests** covering database CRUD, document parsing, validation errors, Gemini service fallbacks, secret loading and quote sanitization, model migration and failover, ATS scoring, STAR rubric evaluation, and an end-to-end integration test:
+CareerPilot AI includes **104+ automated unit, security, and Streamlit `AppTest` UI tests** across Python 3.11, 3.12, and 3.13:
 
 ```bash
-# Run all tests with pytest
 python -m pytest tests/ -v
 ```
 
-Output:
-```
-============================= 60 passed in 96.2s ==============================
-```
-
----
-
-## 🐳 Docker Container Deployment
-
-You can build and run CareerPilot AI anywhere using Docker:
-
-```bash
-# Build Docker image
-docker build -t careerpilot-ai .
-
-# Run container
-docker run -p 8501:8501 -e GEMINI_API_KEY="your_key" careerpilot-ai
-```
-Access the application at `http://localhost:8501`.
-
----
-
-## ☁️ Deploying to Streamlit Community Cloud
-
-1. Push your repository to GitHub.
-2. Sign in to [share.streamlit.io](https://share.streamlit.io).
-3. Select your repository, branch (`main`), and set the main file path to `app.py`.
-4. (Optional) In **Advanced settings**, add your `GEMINI_API_KEY` under Secrets.
-5. Click **Deploy!**
-
----
-
-## 🛡️ Engineering Reliability & Guardrails
-
-* **Zero Hardcoded Fake AI:** When Gemini is unavailable, all outputs are generated by deterministic algorithms and clearly badged as `⚙️ Deterministic Fallback`.
-* **No Qualification Invention:** ATS recommendations emphasize authentic positioning and reject credential fabrication.
-* **Secure Credential Handling:** API keys entered via the UI are masked and held in transient memory only; keys are never logged or stored in the database.
+Coverage includes:
+- Document parsing, UTF-8 BOM handling, magic-byte validation, and DOCX zip-bomb defense
+- Multi-domain job matching, synonym vs. partial-evidence precision, title inference, and seniority gap scoring
+- Fail-closed AI rewrite verification blocking unsupported metrics, tools, employers, qualifications, dates, and achievements
+- Secret source diagnostics, key scrubbing, and absence of exposed UI key fields
+- End-to-end Streamlit `AppTest` workflows (Resume upload, Clear JD, Instant Demo, Career Roadmap selector)
 
 ---
 
