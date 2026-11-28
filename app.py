@@ -66,8 +66,16 @@ if "active_resume_text" not in st.session_state:
 if "active_resume_id" not in st.session_state:
     st.session_state.active_resume_id = None
 
+if "active_resume_is_demo" not in st.session_state:
+    st.session_state.active_resume_is_demo = False
+
 if "last_analyzed_file_sig" not in st.session_state:
     st.session_state.last_analyzed_file_sig = None
+
+
+def _persisted_resume_id(value: object) -> int | None:
+    """Return a valid SQLite integer resume ID or None (never sentinel strings like 'demo_profile')."""
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
 
 
 # Built-in fallback demonstration assets so live cloud/ephemeral deployments work without local fixtures
@@ -273,6 +281,7 @@ with st.sidebar:
         st.session_state.active_resume_data = None
         st.session_state.active_resume_text = ""
         st.session_state.active_resume_id = None
+        st.session_state.active_resume_is_demo = False
         st.session_state.last_analyzed_file_sig = None
         st.rerun()
 
@@ -380,6 +389,7 @@ if nav_selection == "📊 Executive Dashboard":
                     st.session_state.active_resume_data = parsed
                     st.session_state.active_resume_text = text
                     st.session_state.active_resume_id = res_id
+                    st.session_state.active_resume_is_demo = False
                     st.session_state.last_analyzed_file_sig = "sample_resume.pdf"
                     st.success("Loaded demonstration resume into active session!")
                     st.rerun()
@@ -403,6 +413,7 @@ if nav_selection == "📊 Executive Dashboard":
                     st.session_state.active_resume_data = None
                     st.session_state.active_resume_text = ""
                     st.session_state.active_resume_id = None
+                    st.session_state.active_resume_is_demo = False
                     st.session_state.last_analyzed_file_sig = None
                 st.success(f"Permanently purged Resume #{selected_del_id} and all associated records: {deleted_counts['matches_deleted']} job matches, {deleted_counts['interviews_deleted']} interviews, {deleted_counts['roadmaps_deleted']} roadmaps.")
                 st.rerun()
@@ -485,6 +496,7 @@ elif nav_selection == "📄 Resume Intelligence":
                     st.session_state.active_resume_data = analysis_result
                     st.session_state.active_resume_text = raw_text
                     st.session_state.active_resume_id = res_id
+                    st.session_state.active_resume_is_demo = False
                     st.session_state.last_analyzed_file_sig = file_sig
 
                     status_box.write("✨ Step 4/4: Finalizing resume score and intelligence...")
@@ -644,6 +656,7 @@ elif nav_selection == "🎯 Job Matcher & ATS":
                 st.session_state.active_resume_data = parsed
                 st.session_state.active_resume_text = text
                 st.session_state.active_resume_id = res_id
+                st.session_state.active_resume_is_demo = False
                 st.session_state.last_analyzed_file_sig = "sample_resume.pdf"
                 sample_jd = load_sample_text("sample_job.txt")
                 st.session_state.cached_jd_text = sample_jd
@@ -957,7 +970,7 @@ elif nav_selection == "🎤 Interview Coach":
                 avg_score = round(sum(scores) / len(scores), 1) if scores else 0.0
 
                 sess_id = db.save_interview_session(
-                    resume_id=st.session_state.active_resume_id,
+                    resume_id=_persisted_resume_id(st.session_state.active_resume_id),
                     target_role=target_role,
                     session_data={
                         "questions": questions,
@@ -1013,8 +1026,11 @@ elif nav_selection == "🗺️ Career Roadmap":
 
     # Determine default selection index
     default_idx = 0
-    if st.session_state.active_resume_id in option_keys:
-        default_idx = option_keys.index(st.session_state.active_resume_id)
+    persisted_active_id = _persisted_resume_id(st.session_state.active_resume_id)
+    if persisted_active_id in option_keys:
+        default_idx = option_keys.index(persisted_active_id)
+    elif st.session_state.get("active_resume_is_demo") and DEMO_KEY in option_keys:
+        default_idx = option_keys.index(DEMO_KEY)
     elif saved_resumes:
         default_idx = 0
     elif DEMO_KEY in option_keys:
@@ -1028,10 +1044,15 @@ elif nav_selection == "🗺️ Career Roadmap":
         key="roadmap_profile_selector",
     )
 
-    # Synchronize candidate profile state based on selection
+    # Synchronize candidate profile state based on selection without storing "demo_profile" as resume_id
     if selected_key == DEMO_KEY:
-        if st.session_state.active_resume_id != DEMO_KEY or not st.session_state.active_resume_data:
-            st.session_state.active_resume_id = DEMO_KEY
+        if (
+            st.session_state.active_resume_id is not None
+            or not st.session_state.get("active_resume_is_demo")
+            or not st.session_state.active_resume_data
+        ):
+            st.session_state.active_resume_id = None
+            st.session_state.active_resume_is_demo = True
             st.session_state.active_resume_data = {
                 "candidate_name": "Alex Morgan",
                 "email": "alex.morgan@example.com",
@@ -1040,10 +1061,15 @@ elif nav_selection == "🗺️ Career Roadmap":
             }
             st.session_state.active_resume_text = "Alex Morgan Senior Cloud Engineer Python SQL Docker Kubernetes AWS PostgreSQL Redis CI/CD Terraform"
     else:
-        if st.session_state.active_resume_id != selected_key or not st.session_state.active_resume_data:
+        if (
+            st.session_state.active_resume_id != selected_key
+            or st.session_state.get("active_resume_is_demo")
+            or not st.session_state.active_resume_data
+        ):
             chosen = db.get_resume(selected_key)
             if chosen:
                 st.session_state.active_resume_id = selected_key
+                st.session_state.active_resume_is_demo = False
                 st.session_state.active_resume_data = chosen.get("parsed_data", {})
                 st.session_state.active_resume_text = chosen.get("raw_text", "")
 
@@ -1053,7 +1079,9 @@ elif nav_selection == "🗺️ Career Roadmap":
         res_data = st.session_state.active_resume_data
         cand_name = res_data.get("candidate_name") or "Candidate"
         current_skills = res_data.get("skills", [])
-        st.success(f"**Loaded Profile:** {cand_name} (ID #{st.session_state.active_resume_id})")
+        persisted_id = _persisted_resume_id(st.session_state.active_resume_id)
+        profile_badge = f"ID #{persisted_id}" if persisted_id is not None else "Demo Profile"
+        st.success(f"**Loaded Profile:** {cand_name} ({profile_badge})")
         if current_skills:
             st.write(f"**Verified Proven Skills ({len(current_skills)}):**")
             pills = " ".join([f"<span class='skill-pill pill-matched'>{html.escape(str(s))}</span>" for s in current_skills])
@@ -1074,9 +1102,9 @@ elif nav_selection == "🗺️ Career Roadmap":
                 timeline_months=timeline_months,
             )
 
-            # Save to SQLite
+            # Save to SQLite (demonstration profiles persist with resume_id=None)
             rm_id = db.save_career_roadmap(
-                resume_id=st.session_state.active_resume_id,
+                resume_id=_persisted_resume_id(st.session_state.active_resume_id),
                 target_role=target_role,
                 timeline_months=timeline_months,
                 roadmap_data=roadmap,

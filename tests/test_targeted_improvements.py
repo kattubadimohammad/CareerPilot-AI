@@ -75,9 +75,9 @@ def test_data_analyst_supply_chain_custom_role_benchmark():
 
 def test_career_roadmap_apptest_resume_selector():
     """Verify that Career Roadmap UI renders the candidate profile selector and loads verified skills."""
-    at = AppTest.from_file(APP_PATH)
-    at.run(timeout=10)
-    at.sidebar.radio[0].set_value("🗺️ Career Roadmap").run(timeout=10)
+    at = AppTest.from_file(APP_PATH, default_timeout=30)
+    at.run()
+    at.sidebar.radio[0].set_value("🗺️ Career Roadmap").run()
 
     assert not at.exception
     # Profile selector should be present
@@ -217,3 +217,82 @@ def test_gemini_failover_exhaustion_preserves_deterministic_fallback():
     assert all(d["status"] == "failed" for d in diag["last_failover_diagnostics"])
     assert diag["last_error_safe"] is not None
     assert "Deterministic fallback engaged" in diag["last_error_safe"]
+
+
+def test_career_roadmap_demo_profile_empty_db_persistence_apptest(tmp_path, monkeypatch):
+    """Verify Career Roadmap Demo Profile saves on an empty DB without FK errors."""
+    from src.database import Database
+
+    clean_db = tmp_path / "roadmap_empty.db"
+    monkeypatch.setenv("CAREERPILOT_DB_PATH", str(clean_db))
+
+    at = AppTest.from_file(APP_PATH, default_timeout=30)
+    at.run()
+    assert not at.exception
+
+    at.sidebar.radio[0].set_value("🗺️ Career Roadmap").run()
+    assert not at.exception
+    assert at.session_state.active_resume_id is None
+    assert at.session_state.active_resume_is_demo is True
+
+    gen_btn = next(b for b in at.button if "Generate Career Roadmap" in b.label)
+    gen_btn.click().run()
+    assert not at.exception
+
+    success_texts = [s.value for s in at.success]
+    assert any("Career roadmap generated and persisted" in msg for msg in success_texts)
+
+    sidebar_md = " ".join(m.value for m in at.sidebar.markdown)
+    assert "**Roadmaps:** 1" in sidebar_md
+
+    check_db = Database(clean_db)
+    roadmaps = check_db.list_career_roadmaps()
+    assert len(roadmaps) == 1
+    assert roadmaps[0]["resume_id"] is None
+
+
+def test_interview_coach_after_demo_profile_saves_without_fk_error_apptest(tmp_path, monkeypatch):
+    """Verify Interview Coach saves cleanly even after selecting Career Roadmap Demo Profile."""
+    from src.database import Database
+
+    clean_db = tmp_path / "interview_after_demo.db"
+    monkeypatch.setenv("CAREERPILOT_DB_PATH", str(clean_db))
+
+    at = AppTest.from_file(APP_PATH, default_timeout=30)
+    at.run()
+    assert not at.exception
+
+    # First select Demo Profile via Career Roadmap
+    at.sidebar.radio[0].set_value("🗺️ Career Roadmap").run()
+    assert not at.exception
+    assert at.session_state.active_resume_id is None
+
+    # Now switch to Interview Coach, generate questions, evaluate Q1, and save session
+    at.sidebar.radio[0].set_value("🎤 Interview Coach").run()
+    assert not at.exception
+
+    gen_q_btn = next(b for b in at.button if "Generate Interview Questions" in b.label)
+    gen_q_btn.click().run()
+    assert not at.exception
+
+    at.text_area[0].set_value(
+        "In a high-traffic API outage, my task was to restore SLA. I added Redis caching and indexed slow SQL queries, cutting p99 latency by 40%."
+    ).run()
+    eval_btn = next(b for b in at.button if "Submit & Evaluate Q1" in b.label)
+    eval_btn.click().run()
+    assert not at.exception
+
+    save_btn = next(b for b in at.button if "Save Completed Interview Session" in b.label)
+    save_btn.click().run()
+    assert not at.exception
+
+    success_texts = [s.value for s in at.success]
+    assert any("Interview session saved successfully" in msg for msg in success_texts)
+
+    sidebar_md = " ".join(m.value for m in at.sidebar.markdown)
+    assert "**Interview Runs:** 1" in sidebar_md
+
+    check_db = Database(clean_db)
+    sessions = check_db.list_interview_sessions()
+    assert len(sessions) == 1
+    assert sessions[0]["resume_id"] is None

@@ -23,7 +23,7 @@ CareerPilot AI is packaged for zero-dependency local execution, Docker container
 5. In the app sidebar, click **🔄 Sync Secrets** or **Test API** to verify immediate connectivity.
 
 ### Supported Models for Gemini Free Tier
-* **`gemini-3.8-flash`** (Primary Default): Google's workhorse multimodal Flash model for complex agentic and reasoning tasks.
+* **`gemini-3.5-flash`** (Primary Default): Google's workhorse multimodal Flash model for complex agentic and reasoning tasks.
 * **`gemini-3.5-flash-lite`** (Direct Fallback): Ultra-low latency, high-throughput model optimized for high availability during peak traffic spikes.
 > **Note on Model Availability:** Model availability is determined by Google AI Studio and project enablement. Do not assume older models (such as `gemini-2.0-flash` or `gemini-1.5-flash`) are supported or available for new Google Cloud projects. The application dynamically queries available models via Google GenAI SDK discovery when connected.
 
