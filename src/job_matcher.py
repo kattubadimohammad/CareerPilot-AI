@@ -498,13 +498,30 @@ class JobMatcher:
         employer_cues = [
             ent.strip(" .,-")
             for ent in re.findall(
-                r"\b(?:at|for|with|within|from)\s+([A-Z][A-Za-z0-9&.-]*(?:\s+(?:of|and|&|[A-Z][A-Za-z0-9&.-]*)){0,3})",
+                r"\b(?:at|for)\s+([A-Z][A-Za-z0-9&.-]*(?:\s+(?:of|and|&|[A-Z][A-Za-z0-9&.-]*)){0,3})",
                 draft_no_ph,
             )
             if ent.strip(" .,-")
         ]
         if any(not JobMatcher._term_in_source(ent.lower(), source) for ent in employer_cues):
             return "unverified_employer"
+
+        # 6. Tools and technologies: check only after metrics, dates,
+        # qualifications, and employers so legacy reason-code priority is preserved.
+        unsupported_skills = [
+            skill for skill in TAXONOMY_SKILLS
+            if JobMatcher._contains_phrase(draft_lower, skill.lower())
+            and not JobMatcher._contains_phrase(source, skill.lower())
+        ]
+        if unsupported_skills:
+            return "unverified_tool"
+
+        if any(
+            JobMatcher._contains_phrase(draft_lower, tool)
+            and not JobMatcher._contains_phrase(source, tool)
+            for tool in JobMatcher._EXTENDED_TOOLS
+        ):
+            return "unverified_tool"
 
         return None
 
