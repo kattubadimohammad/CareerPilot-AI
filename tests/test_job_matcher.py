@@ -749,3 +749,60 @@ def test_job_matcher_ui_distinguishes_verified_claims_and_metric_placeholder_app
     assert "Suggested Wording (Qualitative — Metric Needed):" in rendered_md
     assert "[Add verified metric]" in rendered_md
     assert "Evidence Request:" in rendered_warnings
+
+def test_audit_ai_summary_and_tips_rejects_unsupported_metrics_and_tools():
+    """Block unsupported tools in summaries/tips and preserve existing metric checks."""
+    resume = "Built backend services using Python and SQL."
+
+    summary, tips, blocked = JobMatcher._audit_ai_summary_and_tips(
+        "Experienced with Celery and 50M requests.",
+        ["Use Snowflake for data processing.", "Continue using Python for backend work."],
+        resume,
+    )
+
+    assert summary == ""
+    assert tips == ["Continue using Python for backend work."]
+    assert "summary:unverified_metric" in blocked
+    assert "tip:unverified_tool" in blocked
+
+
+def test_audit_ai_summary_and_tips_preserves_grounded_metrics_and_tools():
+    """Allow tools and quantitative claims explicitly present in the source resume."""
+    resume = (
+        "Built data pipelines using Python, SQL, and Celery. "
+        "Processed 15M requests daily."
+    )
+
+    summary, tips, blocked = JobMatcher._audit_ai_summary_and_tips(
+        "Experienced with Celery and 15M requests daily.",
+        ["Use Python and Celery for data processing."],
+        resume,
+    )
+
+    assert summary == "Experienced with Celery and 15M requests daily."
+    assert tips == ["Use Python and Celery for data processing."]
+    assert blocked == []
+
+
+def test_audit_ai_summary_and_tips_does_not_treat_with_tool_as_employer():
+    """The phrase 'with Celery' must not trigger the capitalized-employer check."""
+    resume = "Built data pipelines using Python, SQL, and Celery."
+
+    summary, tips, blocked = JobMatcher._audit_ai_summary_and_tips(
+        "Experienced with Celery and Python.",
+        ["Use Celery with Python for data processing."],
+        resume,
+    )
+
+    assert summary == "Experienced with Celery and Python."
+    assert tips == ["Use Celery with Python for data processing."]
+    assert blocked == []
+
+    # Employer validation must still reject an unsupported company cue.
+    summary, tips, blocked = JobMatcher._audit_ai_summary_and_tips(
+        "Built reporting tools at Amazon.",
+        [],
+        resume,
+    )
+    assert summary == ""
+    assert "summary:unverified_employer" in blocked
