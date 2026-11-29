@@ -815,27 +815,49 @@ elif nav_selection == "🎯 Job Matcher & ATS":
         kw_pills = " ".join([f"<span class='skill-pill pill-neutral'>{html.escape(str(kw))}</span>" for kw in m.get("top_keywords", [])])
         st.markdown(kw_pills, unsafe_allow_html=True)
 
-        # Truth-Shield Verification Summary & Tactical Bullet Rewrites
+        # Truth-Shield Verification Summary & Evidence-Grounded Bullet Suggestions
         audit = m.get("rewrite_audit", {})
+        placeholder_count = int(audit.get("placeholder_fallback_count", 0))
         if audit.get("mode") == "ai_verified":
             blocked = int(audit.get("blocked", 0))
             approved = int(audit.get("approved", 0))
             reasons = ", ".join(audit.get("blocked_reasons", []))
             if blocked > 0:
-                st.info(
+                msg = (
                     f"🛡️ **Truth-Shield Verification:** Approved {approved} evidence-grounded rewrite(s) · "
                     f"Blocked {blocked} unverified claim(s) ({reasons})."
                 )
+                if placeholder_count > 0:
+                    msg += f" Preserved {placeholder_count} qualitative statement(s) with `[Add verified metric]` placeholders."
+                st.info(msg)
             else:
                 st.success(f"🛡️ **Truth-Shield Verification:** Approved {approved} grounded rewrite(s) · 0 fabricated claims detected.")
         else:
             st.caption("🛡️ **Truth-Shield Verification:** Active — All ATS scoring and recommendations are strictly grounded in resume evidence.")
 
+        if m.get("fit_summary"):
+            st.info(f"**Evidence-Verified Fit Summary:** {m['fit_summary']}")
+
         if m.get("bullet_rewrites"):
-            st.markdown("#### ✏️ AI Bullet Point Rewrite Recommendations")
+            st.markdown("#### ✏️ Evidence-Grounded Bullet Suggestions")
+            st.caption("Verified resume facts are shown separately from suggested wording; never replace `[Add verified metric]` without documented proof.")
             for rw in m["bullet_rewrites"]:
                 with st.expander(f"Improvement Area: {rw.get('original_theme', 'Bullet')}", expanded=True):
-                    st.markdown(f"**Recommended Draft:** `{rw.get('suggested_rewrite', '')}`")
+                    verified_claims = rw.get("verified_claims") or []
+                    if verified_claims:
+                        st.markdown("**✅ Verified Claims from Resume:**")
+                        for claim in verified_claims:
+                            st.markdown(f"- {claim}")
+                    else:
+                        st.caption("**✅ Verified Claims from Resume:** Grounded in extracted resume phrasing.")
+                    status_label = (
+                        "Suggested Wording (Qualitative — Metric Needed)"
+                        if rw.get("verification_status") == "qualitative_with_metric_placeholder"
+                        else "Suggested Wording (Verified Against Resume)"
+                    )
+                    st.markdown(f"**✍️ {status_label}:** `{rw.get('suggested_rewrite', '')}`")
+                    if rw.get("missing_evidence_prompt"):
+                        st.warning(f"📊 **Evidence Request:** {rw['missing_evidence_prompt']}")
                     st.caption(f"**Why this works:** {rw.get('justification', '')}")
 
         # Actionable Recommendations
