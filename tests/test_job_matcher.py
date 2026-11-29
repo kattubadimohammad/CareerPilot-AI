@@ -607,3 +607,145 @@ def test_all_five_modules_navigation_and_roadmap_pills_apptest(tmp_path, monkeyp
     gen_rm_btn.click().run()
     assert not at.exception
     assert at.session_state.current_roadmap is not None
+
+
+def test_truth_shield_blocks_fabricated_sla_numbers_and_preserves_qualitative_placeholder():
+    """Verify unsupported 15M/99.99% SLA claims are blocked everywhere and qualitative wording gets [Add verified metric]."""
+    from unittest.mock import MagicMock
+
+    qualitative_resume = (
+        "ALEX MORGAN\n"
+        "Scalable applications handling millions of daily requests.\n"
+        "Backend and microservices experience with Python and PostgreSQL."
+    )
+    mock_gemini = MagicMock()
+    mock_gemini.is_configured.return_value = True
+    mock_gemini.generate_json_response.return_value = (
+        {
+            "fit_summary": (
+                "Strong Python fit. Designed distributed systems handling 15M daily requests with 99.99% uptime SLA."
+            ),
+            "recommended_bullet_rewrites": [
+                {
+                    "original_theme": "Distributed Scale",
+                    "suggested_rewrite": (
+                        "Designed and developed scalable distributed systems utilizing microservices architecture, "
+                        "handling 15M daily requests with 99.99% uptime SLA."
+                    ),
+                    "justification": "Highlights system throughput.",
+                }
+            ],
+            "ats_tactical_tips": [
+                "Emphasize your 99.99% uptime SLA across microservices.",
+                "Tailor microservices wording to mirror verified job terminology.",
+            ],
+        },
+        True,
+        "Generated with Gemini (gemini-3.5-flash)",
+    )
+
+    matcher = JobMatcher(gemini_service=mock_gemini)
+    res = matcher.match_resume_to_job(
+        resume_text=qualitative_resume,
+        resume_skills=["Python", "Microservices", "PostgreSQL"],
+        job_text="Title: Senior Backend Engineer\nRequires Python, Microservices, PostgreSQL.",
+    )
+
+    # Fabricated precise numbers & SLA terms must NOT appear in any returned output field
+    combined_output = f"{res.get('fit_summary', '')} {res['bullet_rewrites']} {res['recommendations']}"
+    assert "15M" not in combined_output
+    assert "99.99%" not in combined_output
+    assert "uptime SLA" not in combined_output
+
+    # Audit telemetry records blocked hallucinated bullet + summary + tip
+    audit = res["rewrite_audit"]
+    assert audit["mode"] == "ai_verified"
+    assert audit["approved"] == 0
+    assert audit["blocked"] == 3
+    assert "unverified_metric" in audit["blocked_reasons"]
+    assert "summary:unverified_metric" in audit["blocked_reasons"]
+    assert "tip:unverified_metric" in audit["blocked_reasons"]
+
+    # Verified safe tip and sanitized summary remain
+    assert "Strong Python fit." in res["fit_summary"]
+    assert any("Tailor microservices wording" in rec for rec in res["recommendations"])
+
+    # Supported qualitative resume claims preserved with [Add verified metric] placeholder & distinct verified claims
+    assert len(res["bullet_rewrites"]) >= 1
+    first = res["bullet_rewrites"][0]
+    assert first["verification_status"] == "qualitative_with_metric_placeholder"
+    assert "[Add verified metric]" in first["suggested_rewrite"]
+    assert first["verified_claims"] == ["Scalable applications handling millions of daily requests."]
+    assert "Provide verified" in first["missing_evidence_prompt"]
+
+
+def test_truth_shield_blocks_sla_without_numbers_and_accepts_grounded_placeholder():
+    """Verify SLA/uptime claims without numbers are blocked and grounded [Add verified metric] drafts pass."""
+    resume = "Scalable applications handling millions of daily requests.\nBackend and microservices experience."
+    drafts = [
+        {
+            "original_theme": "SLA Fabrication",
+            "suggested_rewrite": "Managed high availability uptime SLA across backend microservices.",
+            "justification": "sla",
+        },
+        {
+            "original_theme": "Unsupported Achievement",
+            "suggested_rewrite": "Handled enterprise distributed architecture transforming backend delivery.",
+            "justification": "ach",
+        },
+        {
+            "original_theme": "Verified Qualitative + Placeholder",
+            "suggested_rewrite": "Scalable applications handling millions of daily requests — [Add verified metric].",
+            "justification": "Preserves verified qualitative scale.",
+        },
+    ]
+
+    safe, audit = JobMatcher._audit_ai_rewrites(drafts, resume)
+    assert len(safe) == 1
+    assert audit["submitted"] == 3
+    assert audit["approved"] == 1
+    assert audit["blocked"] == 2
+    assert "unverified_sla" in audit["blocked_reasons"]
+    assert "ungrounded_claim" in audit["blocked_reasons"]
+    assert safe[0]["verification_status"] == "qualitative_with_metric_placeholder"
+    assert "[Add verified metric]" in safe[0]["suggested_rewrite"]
+    assert "Scalable applications handling millions of daily requests." in safe[0]["verified_claims"]
+
+
+def test_job_matcher_ui_distinguishes_verified_claims_and_metric_placeholder_apptest(tmp_path, monkeypatch):
+    """Verify Job Matcher UI separates Verified Claims from Suggested Wording and prompts for missing metrics."""
+    from pathlib import Path
+    import pymupdf
+    from streamlit.testing.v1 import AppTest
+
+    monkeypatch.setenv("CAREERPILOT_DB_PATH", str(tmp_path / "truth_shield_ui.db"))
+    doc = pymupdf.open()
+    page = doc.new_page()
+    page.insert_text(
+        (72, 72),
+        "JORDAN LEE\nBackend Engineer\nScalable applications handling millions of daily requests.\nBackend and microservices experience with Python.",
+        fontsize=10,
+    )
+    pdf_bytes = doc.tobytes()
+    doc.close()
+
+    app_path = str(Path(__file__).resolve().parent.parent / "app.py")
+    at = AppTest.from_file(app_path, default_timeout=30)
+    at.run()
+    assert not at.exception
+
+    at.sidebar.radio[0].set_value("📄 Resume Intelligence").run()
+    at.file_uploader[0].upload("qualitative_resume.pdf", pdf_bytes).run()
+    assert not at.exception
+
+    at.sidebar.radio[0].set_value("🎯 Job Matcher & ATS").run()
+    at.text_area[0].set_value("Title: Senior Backend Engineer\nRequires Python, Microservices.").run()
+    next(b for b in at.button if "Run Job & ATS Match" in b.label).click().run()
+    assert not at.exception
+
+    rendered_md = " ".join(m.value for m in at.markdown)
+    rendered_warnings = " ".join(w.value for w in at.warning)
+    assert "Verified Claims from Resume:" in rendered_md
+    assert "Suggested Wording (Qualitative — Metric Needed):" in rendered_md
+    assert "[Add verified metric]" in rendered_md
+    assert "Evidence Request:" in rendered_warnings
