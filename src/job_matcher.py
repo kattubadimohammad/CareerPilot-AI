@@ -90,6 +90,11 @@ class JobMatcher:
             "equal", "status", "position", "environment", "support", "help", "across", "other",
         }
         short_allowlist = {"po", "bi", "ai", "ml", "hr", "ui", "ux", "qa"}
+        title_terms = set()
+        for line in (job_text or "").splitlines():
+            title_match = re.match(r"^\s*(?:title|job\s*title|position)\s*:\s*(.+)$", line, re.I)
+            if title_match:
+                title_terms.update(re.findall(r"\b[a-zA-Z]{3,25}\b", title_match.group(1).lower()))
         # Exclude explicit employer/location metadata from keyword ranking.
         metadata_terms = set()
         for line in (job_text or "").splitlines():
@@ -100,6 +105,7 @@ class JobMatcher:
             match = re.match(r"^\s*about\s+(.+?)\s*:\s*$", line, re.I)
             if match:
                 metadata_terms.update(re.findall(r"\b[a-zA-Z]{3,25}\b", match.group(1).lower()))
+        metadata_terms.difference_update(title_terms)
         words = re.findall(r"\b[a-zA-Z]{2,25}\b", (job_text or "").lower())
         counts: Dict[str, int] = {}
         for word in words:
