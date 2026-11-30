@@ -1092,7 +1092,6 @@ elif nav_selection == "🎤 Interview Coach":
                 st.session_state.saved_interview_session_id = sess_id
                 st.session_state.saved_interview_score = avg_score
                 st.success(f"Interview session saved successfully (ID #{sess_id}) with overall score of {avg_score}%!")
-                st.rerun()
 
 
 # ==============================================================================
