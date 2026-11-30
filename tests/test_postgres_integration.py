@@ -10,6 +10,8 @@ import uuid
 
 import pytest
 
+from src.database import Database
+from scripts.migrate_sqlite_to_postgres import migrate_sqlite_to_postgres
 from src.postgres_database import PostgresDatabase
 from src.postgres_storage import PostgresConfig, apply_postgres_migrations
 
@@ -143,3 +145,69 @@ def test_resume_deletion_removes_owned_children_only(db):
     assert db.get_resume(owner_a, resume_a) is None
     assert len(db.list_job_matches(owner_b)) == 1
     assert db.get_resume(owner_b, resume_b) is not None
+
+
+
+def test_real_sqlite_to_postgres_data_migration(tmp_path, db, postgres_config):
+    """Exercise the actual one-time copy against the disposable PostgreSQL service."""
+    sqlite_path = tmp_path / "source.db"
+    source_db = Database(sqlite_path)
+    user_id = owner("migration")
+    source_db.create_account(user_id, "Migration.User@Example.com", "argon-hash")
+    resume_id = source_db.save_resume(
+        user_id, "resume.pdf", "pdf", "Analyst resume", "Candidate",
+        {"skills": ["SQL", "Python"], "score": 93},
+    )
+    match_id = source_db.save_job_match(
+        user_id, resume_id, "Data Analyst", "Role description", 89.5,
+        {"matched_skills": ["SQL", "Python"]},
+    )
+    interview_id = source_db.save_interview_session(
+        user_id, resume_id, "Data Analyst", {"answers": ["structured"]}, 84.0
+    )
+    roadmap_id = source_db.save_career_roadmap(
+        user_id, resume_id, "Senior Analyst", 9, {"milestones": ["SQL", "BI"]}
+    )
+
+    result = migrate_sqlite_to_postgres(sqlite_path, postgres_config)
+
+    assert result["status"] == "completed"
+    assert result["source_integrity"] == "ok"
+    assert result["row_counts"] == {
+        "users": 1,
+        "auth_login_attempts": 0,
+        "resumes": 1,
+        "job_matches": 1,
+        "interview_sessions": 1,
+        "career_roadmaps": 1,
+    }
+    assert result["destination_counts"] == result["row_counts"]
+
+    account = db.get_account_by_email("migration.user@example.com")
+    assert account["id"] == user_id
+    assert account["password_hash"] == "argon-hash"
+
+    resume = db.get_resume(user_id, resume_id)
+    assert resume["parsed_data"] == {"skills": ["SQL", "Python"], "score": 93}
+    assert db.get_job_match(user_id, match_id)["match_data"] == {
+        "matched_skills": ["SQL", "Python"]
+    }
+    assert db.get_interview_session(user_id, interview_id)["session_data"] == {
+        "answers": ["structured"]
+    }
+    assert db.get_career_roadmap(user_id, roadmap_id)["roadmap_data"] == {
+        "milestones": ["SQL", "BI"]
+    }
+    assert db.get_dashboard_stats(user_id) == {
+        "resumes_count": 1,
+        "matches_count": 1,
+        "avg_match_score": 89.5,
+        "interviews_count": 1,
+        "avg_interview_score": 84.0,
+        "roadmaps_count": 1,
+    }
+
+    # The migration is deliberately one-time and refuses a second copy.
+    from scripts.migrate_sqlite_to_postgres import MigrationError
+    with pytest.raises(MigrationError, match="already completed"):
+        migrate_sqlite_to_postgres(sqlite_path, postgres_config)
