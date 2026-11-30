@@ -1185,6 +1185,36 @@ elif nav_selection == "🗺️ Career Roadmap":
         else:
             st.caption("Evaluating against standard junior-to-mid foundation.")
 
+    # Saved roadmap retrieval is explicit; never display a previous session-state
+    # result as if it were generated for the currently selected profile/role.
+    saved_roadmaps = db.list_career_roadmaps(visitor_id)
+    saved_roadmap_options = [None] + [item["id"] for item in saved_roadmaps]
+    saved_roadmap_labels = {
+        item["id"]: (
+            f"#{item['id']} — {item['target_role']} "
+            f"({item['timeline_months']} months) — {str(item.get('created_at', ''))[:16]}"
+        )
+        for item in saved_roadmaps
+    }
+    selected_saved_roadmap = st.selectbox(
+        "Load a Previously Saved Roadmap",
+        options=saved_roadmap_options,
+        format_func=lambda value: "Generate a new roadmap" if value is None else saved_roadmap_labels.get(value, f"Roadmap #{value}"),
+        key="saved_roadmap_selector",
+        help="Choose a saved roadmap to retrieve it from the database.",
+    )
+    if selected_saved_roadmap is not None:
+        saved_record = db.get_career_roadmap(visitor_id, selected_saved_roadmap)
+        if saved_record:
+            st.session_state.current_roadmap = saved_record.get("roadmap_data", {})
+            st.session_state.current_roadmap_id = selected_saved_roadmap
+            st.session_state.current_roadmap_source = "database"
+            st.success(f"Loaded saved roadmap #{selected_saved_roadmap} from the database.")
+        else:
+            st.session_state.pop("current_roadmap", None)
+            st.session_state.pop("current_roadmap_id", None)
+            st.warning("That saved roadmap could not be found in your active session.")
+
     roadmap_gen = CareerRoadmapGenerator(st.session_state.gemini_service)
 
     if st.button("🚀 Generate Career Roadmap", type="primary", width="stretch"):
@@ -1227,12 +1257,21 @@ elif nav_selection == "🗺️ Career Roadmap":
             )
 
             st.session_state.current_roadmap = roadmap
+            st.session_state.current_roadmap_id = rm_id
+            st.session_state.current_roadmap_source = "new"
             st.success(f"Career roadmap generated and persisted (ID #{rm_id})!")
 
-    # Display Roadmap
+    # Display only a roadmap explicitly loaded from storage or generated in this run.
     if "current_roadmap" in st.session_state:
         rm = st.session_state.current_roadmap
         st.divider()
+        profile_info = rm.get("candidate_profile", {})
+        if profile_info:
+            st.caption(
+                f"Roadmap #{st.session_state.get('current_roadmap_id', '—')} · "
+                f"Candidate: {profile_info.get('name', 'Candidate')} · "
+                f"Profile source: {profile_info.get('source', 'unknown')}"
+            )
 
         # Engine note
         if rm.get("is_ai_generated"):
