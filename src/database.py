@@ -197,16 +197,30 @@ class Database:
             conn.isolation_level = None
             conn.execute("BEGIN IMMEDIATE")
             row = conn.execute(
-                "SELECT failures, window_started_at FROM auth_login_attempts WHERE email = ? COLLATE NOCASE",
+                "SELECT failures, window_started_at, locked_until "
+                "FROM auth_login_attempts WHERE email = ? COLLATE NOCASE",
                 (normalized_email,),
             ).fetchone()
-            if row is None or now - float(row["window_started_at"]) >= window_seconds:
+            # Preserve the failure streak after a lock expires so repeated attacks
+            # receive progressively longer delays. A successful login clears it.
+            previous_lock_expired = bool(
+                row and row["locked_until"] and float(row["locked_until"]) <= now
+            )
+            if row is None or (
+                now - float(row["window_started_at"]) >= window_seconds
+                and not previous_lock_expired
+            ):
                 failures = 1
                 window_started = now
             else:
                 failures = int(row["failures"]) + 1
                 window_started = float(row["window_started_at"])
-            locked_until = now + lock_seconds if failures >= max_failures else None
+            if failures >= max_failures:
+                escalation = min(2 ** (failures - max_failures), 4)
+                effective_lock_seconds = max(lock_seconds, 900) * escalation
+                locked_until = now + min(effective_lock_seconds, 3600)
+            else:
+                locked_until = None
             conn.execute("""
                 INSERT INTO auth_login_attempts (email, failures, window_started_at, locked_until)
                 VALUES (?, ?, ?, ?)
