@@ -61,3 +61,18 @@ docker run -d \
 * [x] **Right to be Forgotten:** Full cascade resume deletion exposed in the UI.
 * [x] **Credential Protection:** Automatic scrubbing of API keys and PII in application loggers.
 * [x] **Prompt Isolation:** XML containment tags (`<untrusted_resume_content>`) used to prevent prompt injection.
+
+
+## Optional account authentication (SEC-01)
+
+Account authentication is disabled by default during rollout to preserve existing guest-mode behavior. To enable the login and registration gate, set `CAREERPILOT_AUTH_ENABLED=true` in the deployment environment, or set `AUTH_ENABLED=true` in Streamlit secrets.
+
+When enabled:
+- New accounts receive a random stable account ID.
+- Passwords are stored as Argon2id hashes.
+- Login failures are limited to five attempts per account identifier in a 15-minute window, followed by a 15-minute lock.
+- Existing anonymous records are not automatically reassigned to newly registered accounts.
+- Email addresses are account identifiers only; this release does not verify email ownership or provide password recovery.
+- Users must sign in again in a new Streamlit browser session. Persistent login cookies are not implemented.
+
+**Deployment requirement:** use a database path on durable, access-controlled storage and back it up. The default local SQLite path is not a guarantee of persistence across cloud rebuilds or container replacement. Do not enable authenticated mode for production until durable storage and backup/restore behavior have been verified for the target host.

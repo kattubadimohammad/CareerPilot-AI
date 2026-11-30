@@ -144,7 +144,7 @@ def test_legacy_rows_are_quarantined_and_migration_is_repeatable(tmp_path):
         assert row["user_id"] == LEGACY_USER_ID
         assert row["raw_text"] == "private text"
         versions = conn.execute("SELECT version FROM schema_migrations").fetchall()
-        assert [r["version"] for r in versions] == [2]
+        assert [r["version"] for r in versions] == [3]
 
     db.init_db()
     with db.get_connection() as conn:
