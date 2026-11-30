@@ -436,7 +436,8 @@ class CareerRoadmapGenerator:
         }
 
     def generate_roadmap(
-        self, current_skills: List[str], target_role: str, timeline_months: int = 6
+        self, current_skills: List[str], target_role: str, timeline_months: int = 6,
+        candidate_context: str = "",
     ) -> Dict[str, Any]:
         """
         Generate a personalized career roadmap.
@@ -448,6 +449,7 @@ class CareerRoadmapGenerator:
             "target_role": target_role,
             "timeline_months": timeline_months,
             "current_skills_count": len(current_skills),
+            "candidate_context": candidate_context.strip(),
             "skill_gaps": deterministic_gap["missing_skills"],
             "existing_strengths": deterministic_gap["existing_skills"],
             "learning_priorities": deterministic_gap["learning_priorities"],
@@ -467,6 +469,15 @@ TARGET ROLE: "{target_role}"
 
 CURRENT VERIFIED SKILLS (DO NOT recommend these as gaps or priorities):
 {skills_str}
+
+CANDIDATE EXPERIENCE CONTEXT:
+{candidate_context.strip() or "No additional candidate context supplied."}
+
+PERSONALIZATION RULES:
+- Tailor recommendations to the candidate's current role and stated experience.
+- Do not treat capabilities already demonstrated in the experience context as beginner prerequisites.
+- Distinguish skills the candidate has used from skills they only want to learn; only the supplied verified skills are protected automatically.
+- Do not invent achievements, certifications, employers, or measurable results.
 
 IDENTIFIED GAPS:
 {missing_str}
@@ -508,7 +519,19 @@ Return ONLY valid JSON matching this structure:
             if is_ai and isinstance(ai_data, dict) and "milestones" in ai_data:
                 ai_data["is_ai_generated"] = True
                 ai_data["provider_note"] = note
+                # Enforce the verified-skill guardrail even if the model ignores the prompt.
+                priorities = ai_data.get("learning_priorities", {})
+                if isinstance(priorities, dict):
+                    for priority_key in ("P0_Critical", "P1_Important", "P2_Nice_To_Have"):
+                        items = priorities.get(priority_key, [])
+                        if isinstance(items, list):
+                            priorities[priority_key] = [
+                                item for item in items
+                                if not _has_skill(str(item), current_skills)
+                            ]
+                    ai_data["learning_priorities"] = priorities
                 ai_data["current_skills_count"] = len(current_skills)
+                ai_data["candidate_context"] = candidate_context.strip()
                 return ai_data
 
         return result_data
