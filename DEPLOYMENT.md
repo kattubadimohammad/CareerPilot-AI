@@ -155,3 +155,48 @@ tests, account error handling, and controlled backend selection are completed.
 The current tests use a fake DB-API connection; they do not prove connectivity
 or behavior against a live PostgreSQL service. Do not enable authentication or
 deploy based on SEC-07 alone.
+
+## 10. SQLite-to-PostgreSQL migration utility (SEC-08)
+
+A one-time migration utility is available at
+`scripts/migrate_sqlite_to_postgres.py`. It copies accounts, login-attempt
+records, resumes, job matches, interview sessions, and career roadmaps while
+preserving record IDs, ownership values (including the quarantined
+`ownerless` value), timestamps, and JSON payloads.
+
+### Preconditions and safety behavior
+
+- Stop application writes and take a separate, verified SQLite backup first.
+- Configure `CAREERPILOT_DATABASE_URL` for a dedicated PostgreSQL database.
+- Apply the PostgreSQL schema migrations before running the copy.
+- The source SQLite file is opened read-only and checked with
+  `PRAGMA integrity_check` and `PRAGMA foreign_key_check`.
+- The destination must have all six data tables empty. Existing destination
+  data is never merged or overwritten.
+- All copied rows and the completion marker are written in one PostgreSQL
+  transaction. A failure rolls back the destination transaction.
+- JSON text is parsed strictly before insertion into JSONB. Malformed JSON or
+  records without an owner abort the migration.
+- Explicit record IDs are preserved and PostgreSQL identity sequences are
+  advanced after copying.
+- The utility verifies source and destination row counts and records a
+  one-time completion marker. It refuses to run again after successful
+  completion.
+
+Example (run from the repository root):
+
+```bash
+CAREERPILOT_DATABASE_URL="postgresql://..." \
+  python scripts/migrate_sqlite_to_postgres.py --sqlite ./data/careerpilot.db
+```
+
+Do not put a real database URL in shell history or commit it to source control;
+use a protected environment variable or secret manager. The utility does not
+delete, modify, or automatically switch away from the SQLite source.
+
+**Scope boundary:** this phase provides the migration utility and unit tests
+for source validation, JSON handling, and fail-closed destination checks. CI
+does not connect to a real PostgreSQL service, so a staging migration and
+post-migration application smoke test remain mandatory before any backend
+switch. The Streamlit app continues to use SQLite; no live data has been
+migrated and no deployment is included.
