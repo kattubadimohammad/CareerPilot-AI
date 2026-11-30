@@ -16,63 +16,84 @@ CareerPilot AI is packaged for zero-dependency local execution, Docker container
 2. Sign in to **Streamlit Community Cloud** and select your app settings.
 3. In **App Settings** > **Secrets**, enter your Gemini API Key in valid TOML format:
    ```toml
-   GEMINI_API_KEY = "AIzaSy..."
+   GEMINI_API_KEY = "your-key"
    ```
-   > **Note on quotes:** The app automatically strips accidental leading/trailing quotes, whitespace, and handles case-insensitive naming (`gemini_api_key`, `GOOGLE_API_KEY`, or `[gemini] api_key = "..."`).
+   > The app accepts common Gemini secret names, including `GEMINI_API_KEY`, `gemini_api_key`, `GOOGLE_API_KEY`, or `[gemini] api_key`.
 4. Click **Save**.
-5. In the app sidebar, click **🔄 Sync Secrets** or **Test API** to verify immediate connectivity.
+5. In the app sidebar, click **Sync Secrets** or **Test API** to verify connectivity.
 
-### Supported Models for Gemini Free Tier
-* **`gemini-3.5-flash`** (Primary Default): Google's workhorse multimodal Flash model for complex agentic and reasoning tasks.
-* **`gemini-3.5-flash-lite`** (Direct Fallback): Ultra-low latency, high-throughput model optimized for high availability during peak traffic spikes.
-> **Note on Model Availability:** Model availability is determined by Google AI Studio and project enablement. Do not assume older models (such as `gemini-2.0-flash` or `gemini-1.5-flash`) are supported or available for new Google Cloud projects. The application dynamically queries available models via Google GenAI SDK discovery when connected.
+### Gemini model availability
+The application uses model discovery through the Google GenAI SDK. Available models depend on the Google AI Studio project and account; verify the selected model in the app rather than assuming a model is available on every account.
 
-### Storage Architecture Note on Community Cloud
-* Streamlit Community Cloud utilizes **ephemeral container storage**. Any new records written to `data/careerpilot.db` will persist throughout the running container lifecycle but will reset when the app is rebooted or redeployed.
-* For **permanent multi-user persistence** in cloud environments, configure an external cloud database URI (e.g. Supabase PostgreSQL, Neon, or Turso SQLite) via environment variable or Streamlit Secrets.
+### Storage limitation
+Streamlit Community Cloud uses ephemeral container storage. Records in `data/careerpilot.db` may be lost when the container restarts or is rebuilt. A configured file path alone does not make storage durable. This release still uses SQLite; it does not yet implement a remote PostgreSQL or hosted SQLite adapter.
+
+**Do not enable account authentication on Streamlit Community Cloud based on this backup utility alone.** A persistent, access-controlled database service and verified restore process are still required.
 
 ---
 
-## 3. Docker Container Deployment
+## 3. Docker deployment with persistent SQLite storage
 
-CareerPilot AI provides a production-grade multi-stage Docker container:
+For a single-host Docker deployment, mount a durable host directory at `/app/data`. Keep the host directory access-controlled and include it in the host's backup plan.
 
 ```bash
-# 1. Build Docker image
+mkdir -p ./data ./backups
 docker build -t careerpilot-ai .
-
-# 2. Run container with persistent local volume for database
 docker run -d \
   -p 8501:8501 \
-  -v $(pwd)/data:/app/data \
-  -e GEMINI_API_KEY="AIzaSy..." \
-  --name careerpilot \
-  careerpilot-ai
+  -v "$(pwd)/data:/app/data" \
+  -e CAREERPILOT_DB_PATH=/app/data/careerpilot.db \
+  -e GEMINI_API_KEY="your-key" \
+  --name careerpilot careerpilot-ai
 ```
+
+The host volume must reside on durable storage. Do not place the database on an ephemeral container filesystem or an unsupported network filesystem. SQLite is intended here for a single application host, not multiple independent app replicas sharing one database file.
+
+### Create a verified backup
+
+Stop writes during backup if practical, then run:
+
+```bash
+CAREERPILOT_DB_PATH=./data/careerpilot.db \
+  python scripts/backup_database.py ./backups/careerpilot-manual.db
+```
+
+The script uses SQLite's online backup API, runs `PRAGMA integrity_check`, refuses to overwrite an existing backup, and attempts to restrict backup permissions to the owner (0600).
+
+### Restore procedure
+
+1. Stop the application so no process is writing to the database.
+2. Preserve a copy of the current database and its SQLite sidecar files, if present.
+3. Verify the backup with `sqlite3 backup.db "PRAGMA integrity_check;"` (expected output: `ok`).
+4. Copy the verified backup to the configured database path.
+5. Start the app and verify login plus user-owned records before reopening access.
+
+A backup is not proven recoverable until a restore has been tested in a separate environment. Store backups encrypted and separately from the application host; the script does not encrypt backups or upload them off-host.
 
 ---
 
 ## 4. Production Security & Reliability Checklist
 
-* [x] **XSS Sanitization:** Dynamic HTML pill and badge rendering escaped via `html.escape()`.
-* [x] **File Validation:** Magic byte signatures validated for PDF (`%PDF-`) and DOCX (`PK\x03\x04`).
-* [x] **ZIP Bomb Defense:** DOCX extraction guarded against uncompressed size bombs (>25MB) and extreme compression ratios (>50:1).
-* [x] **Database Concurrency:** SQLite WAL mode, foreign keys (`PRAGMA foreign_keys = ON;`), and 30-second busy timeout enabled.
-* [x] **Right to be Forgotten:** Full cascade resume deletion exposed in the UI.
-* [x] **Credential Protection:** Automatic scrubbing of API keys and PII in application loggers.
-* [x] **Prompt Isolation:** XML containment tags (`<untrusted_resume_content>`) used to prevent prompt injection.
+* [x] XSS sanitization for dynamic HTML.
+* [x] PDF/DOCX magic-byte validation and DOCX ZIP-bomb limits.
+* [x] SQLite WAL mode, foreign keys, and busy timeout.
+* [x] Owner-scoped record access and deletion.
+* [x] Argon2id password hashing (SEC-01).
+* [ ] Hosted database adapter and migration tests.
+* [ ] Encrypted off-host backups and a tested restore drill.
+* [ ] Email verification, account recovery, and IP-aware abuse controls.
+* [ ] Production security assessment.
 
+## 5. Optional account authentication (SEC-01)
 
-## Optional account authentication (SEC-01)
-
-Account authentication is disabled by default during rollout to preserve existing guest-mode behavior. To enable the login and registration gate, set `CAREERPILOT_AUTH_ENABLED=true` in the deployment environment, or set `AUTH_ENABLED=true` in Streamlit secrets.
+Authentication remains disabled by default. It can be enabled using `CAREERPILOT_AUTH_ENABLED=true` or `AUTH_ENABLED=true` in Streamlit secrets.
 
 When enabled:
-- New accounts receive a random stable account ID.
+- New accounts receive a stable random account ID.
 - Passwords are stored as Argon2id hashes.
-- Login failures are limited to five attempts per account identifier in a 15-minute window, followed by a 15-minute lock.
-- Existing anonymous records are not automatically reassigned to newly registered accounts.
-- Email addresses are account identifiers only; this release does not verify email ownership or provide password recovery.
-- Users must sign in again in a new Streamlit browser session. Persistent login cookies are not implemented.
+- Five failed attempts per account identifier in a 15-minute window trigger a 15-minute lock.
+- Existing anonymous records are not automatically assigned to new accounts.
+- Email ownership is not verified and password recovery is not implemented.
+- A new browser session requires another sign-in.
 
-**Deployment requirement:** use a database path on durable, access-controlled storage and back it up. The default local SQLite path is not a guarantee of persistence across cloud rebuilds or container replacement. Do not enable authenticated mode for production until durable storage and backup/restore behavior have been verified for the target host.
+**Production gate:** Do not enable authentication on Streamlit Community Cloud until a hosted database adapter, durable storage, backup/restore, and security controls have been implemented and verified.
