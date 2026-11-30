@@ -97,3 +97,14 @@ When enabled:
 - A new browser session requires another sign-in.
 
 **Production gate:** Do not enable authentication on Streamlit Community Cloud until a hosted database adapter, durable storage, backup/restore, and security controls have been implemented and verified.
+
+
+## 6. Authentication hardening (SEC-03)
+
+The optional authentication service now applies progressive per-email lockouts:
+- Five failed attempts in the initial 15-minute window trigger a 15-minute lock.
+- Repeated failures after a lock expires increase the lock duration (30, 60 minutes, then capped at 60 minutes).
+- A successful login clears the failure history.
+- Passwords must contain 12–128 characters; oversized login input is bounded before password verification.
+
+**Known limitations:** this is still per-email throttling, not IP-aware rate limiting. The Streamlit application does not currently have a configured trusted-proxy client-IP source, so forwarded-IP headers must not be trusted or used as a security control. Email verification and password recovery are not implemented; both require a verified email-delivery workflow and secure single-use token storage. Do not describe SEC-03 as complete production authentication or enable authentication on Streamlit Community Cloud.
