@@ -2,7 +2,7 @@
 > **Your Career. Your Potential. Powered by AI — With Zero Fabrication.**
 
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-Streamlit%20Cloud-FF4B4B?style=for-the-badge&logo=streamlit)](https://careerpilot-ai-mohammad.streamlit.app/)
-[![CI Test Suite](https://img.shields.io/badge/pytest-104%2B%20passed-brightgreen.svg)](tests/)
+[![CI Test Suite](https://img.shields.io/badge/pytest-GitHub%20Actions%20CI-brightgreen.svg)](https://github.com/kattubadimohammad/CareerPilot-AI/actions)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-blue.svg)](https://www.python.org/)
 [![Google GenAI](https://img.shields.io/badge/Gemini%20API-Failover%20Ready-orange.svg)](https://aistudio.google.com/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-purple.svg)](LICENSE)
