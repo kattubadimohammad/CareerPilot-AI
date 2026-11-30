@@ -1080,6 +1080,8 @@ elif nav_selection == "🗺️ Career Roadmap":
     DEMO_KEY = "demo_profile"
     resume_options[DEMO_KEY] = "🚀 Demonstration Profile (Alex Morgan — Cloud & Data Engineer)"
 
+    CUSTOM_KEY = "custom_profile"
+    resume_options[CUSTOM_KEY] = "✍️ Custom Candidate Profile (Manual Entry)"
     option_keys = list(resume_options.keys())
 
     # Determine default selection index
@@ -1102,24 +1104,59 @@ elif nav_selection == "🗺️ Career Roadmap":
         key="roadmap_profile_selector",
     )
 
-    # Synchronize candidate profile state based on selection without storing "demo_profile" as resume_id
-    if selected_key == DEMO_KEY:
-        if (
-            st.session_state.active_resume_id is not None
-            or not st.session_state.get("active_resume_is_demo")
-            or not st.session_state.active_resume_data
-        ):
-            st.session_state.active_resume_id = None
-            st.session_state.active_resume_is_demo = True
-            st.session_state.active_resume_data = {
-                "candidate_name": "Alex Morgan",
-                "email": "alex.morgan@example.com",
-                "skills": ["Python", "SQL", "Docker", "Kubernetes", "AWS", "PostgreSQL", "Redis", "CI/CD", "Terraform", "Go"],
-                "score": 85,
-            }
-            st.session_state.active_resume_text = "Alex Morgan Senior Cloud Engineer Python SQL Docker Kubernetes AWS PostgreSQL Redis CI/CD Terraform"
+    current_skills = []
+    candidate_context = ""
+    candidate_name = "Candidate"
+    resume_id_for_roadmap = None
+
+    if selected_key == CUSTOM_KEY:
+        st.info("Enter your own profile below. Only list skills and experience you can honestly demonstrate.")
+        candidate_name = st.text_input("Candidate Name", value="", key="roadmap_custom_name", placeholder="Your name")
+        current_role = st.text_input("Current Role", value="", key="roadmap_custom_current_role", placeholder="e.g., Analyst – Sourcing Transformation")
+        experience_years = st.number_input("Years of Experience", min_value=0.0, max_value=50.0, value=3.0, step=0.5, key="roadmap_custom_experience_years")
+        skills_text = st.text_area(
+            "Existing Skills (comma-separated)",
+            value="Excel, SQL, Python, Power BI, Tableau, Data Analysis, Sourcing Operations, Purchase Order Reporting, Inventory Analysis, Supplier Follow-up",
+            height=100,
+            key="roadmap_custom_skills",
+            help="Edit this list. Remove anything you cannot confidently demonstrate.",
+        )
+        experience_context = st.text_area(
+            "Relevant Experience & Projects (optional)",
+            value="Worked in sourcing transformation and data operations, including PO backlog and ageing reports, PO cleanup, supplier follow-ups, inventory-related reporting, and operational performance analysis.",
+            height=110,
+            key="roadmap_custom_context",
+        )
+        current_skills = list(dict.fromkeys(s.strip() for s in skills_text.replace("\n", ",").split(",") if s.strip()))
+        candidate_name = candidate_name.strip() or "Custom Candidate"
+        candidate_context = (
+            f"Current role: {current_role.strip() or 'Not provided'}. "
+            f"Experience: {experience_years:g} years. "
+            f"Relevant experience: {experience_context.strip() or 'Not provided'}."
+        )
+        st.success(f"**Loaded Profile:** {candidate_name} (Custom Profile)")
+        st.caption(f"Existing skills supplied: {len(current_skills)}. These will be protected from being listed as skill gaps.")
+        if current_skills:
+            pills = " ".join([f"<span class='skill-pill pill-matched'>{html.escape(str(s))}</span>" for s in current_skills])
+            st.markdown(pills, unsafe_allow_html=True)
     else:
-        if (
+        # Synchronize selected saved/demo profile without treating sentinel keys as resume IDs.
+        if selected_key == DEMO_KEY:
+            if (
+                st.session_state.active_resume_id is not None
+                or not st.session_state.get("active_resume_is_demo")
+                or not st.session_state.active_resume_data
+            ):
+                st.session_state.active_resume_id = None
+                st.session_state.active_resume_is_demo = True
+                st.session_state.active_resume_data = {
+                    "candidate_name": "Alex Morgan",
+                    "email": "alex.morgan@example.com",
+                    "skills": ["Python", "SQL", "Docker", "Kubernetes", "AWS", "PostgreSQL", "Redis", "CI/CD", "Terraform", "Go"],
+                    "score": 85,
+                }
+                st.session_state.active_resume_text = "Alex Morgan Senior Cloud Engineer Python SQL Docker Kubernetes AWS PostgreSQL Redis CI/CD Terraform"
+        elif (
             st.session_state.active_resume_id != selected_key
             or st.session_state.get("active_resume_is_demo")
             or not st.session_state.active_resume_data
@@ -1131,24 +1168,22 @@ elif nav_selection == "🗺️ Career Roadmap":
                 st.session_state.active_resume_data = chosen.get("parsed_data", {})
                 st.session_state.active_resume_text = chosen.get("raw_text", "")
 
-    # Display active candidate verified skills
-    current_skills = []
-    if st.session_state.active_resume_data:
-        res_data = st.session_state.active_resume_data
-        cand_name = res_data.get("candidate_name") or "Candidate"
-        current_skills = res_data.get("skills", [])
-        persisted_id = _persisted_resume_id(st.session_state.active_resume_id)
-        profile_badge = f"ID #{persisted_id}" if persisted_id is not None else "Demo Profile"
-        st.success(f"**Loaded Profile:** {cand_name} ({profile_badge})")
-        if current_skills:
-            st.write(f"**Verified Proven Skills ({len(current_skills)}):**")
-            pills = " ".join([f"<span class='skill-pill pill-matched'>{html.escape(str(s))}</span>" for s in current_skills])
-            st.markdown(pills, unsafe_allow_html=True)
-            st.caption("✅ Proven skills will be respected and excluded from critical prerequisites.")
+        if st.session_state.active_resume_data:
+            res_data = st.session_state.active_resume_data
+            candidate_name = res_data.get("candidate_name") or "Candidate"
+            current_skills = res_data.get("skills", [])
+            resume_id_for_roadmap = _persisted_resume_id(st.session_state.active_resume_id)
+            profile_badge = f"ID #{resume_id_for_roadmap}" if resume_id_for_roadmap is not None else "Demo Profile"
+            st.success(f"**Loaded Profile:** {candidate_name} ({profile_badge})")
+            if current_skills:
+                st.write(f"**Verified Proven Skills ({len(current_skills)}):**")
+                pills = " ".join([f"<span class='skill-pill pill-matched'>{html.escape(str(s))}</span>" for s in current_skills])
+                st.markdown(pills, unsafe_allow_html=True)
+                st.caption("✅ Proven skills will be respected and excluded from critical prerequisites.")
+            else:
+                st.caption("No specific skills extracted from this profile. Evaluating standard foundations.")
         else:
-            st.caption("No specific skills extracted from this profile. Evaluating standard foundations.")
-    else:
-        st.caption("Evaluating against standard junior-to-mid foundation.")
+            st.caption("Evaluating against standard junior-to-mid foundation.")
 
     roadmap_gen = CareerRoadmapGenerator(st.session_state.gemini_service)
 
@@ -1158,12 +1193,19 @@ elif nav_selection == "🗺️ Career Roadmap":
                 current_skills=current_skills,
                 target_role=target_role,
                 timeline_months=timeline_months,
+                candidate_context=candidate_context,
             )
+            roadmap["candidate_profile"] = {
+                "name": candidate_name,
+                "source": "custom" if selected_key == CUSTOM_KEY else ("demo" if selected_key == DEMO_KEY else "saved_resume"),
+                "current_skills": current_skills,
+                "context": candidate_context,
+            }
 
-            # Save to SQLite (demonstration profiles persist with resume_id=None)
+            # Custom/demo profiles have no persisted resume foreign key.
             rm_id = db.save_career_roadmap(
-                        user_id=visitor_id,
-                        resume_id=_persisted_resume_id(st.session_state.active_resume_id),
+                user_id=visitor_id,
+                resume_id=resume_id_for_roadmap,
                 target_role=target_role,
                 timeline_months=timeline_months,
                 roadmap_data=roadmap,
