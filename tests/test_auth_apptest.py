@@ -7,6 +7,7 @@ from streamlit.testing.v1 import AppTest
 def test_authentication_gate_registers_and_logs_in(tmp_path, monkeypatch):
     monkeypatch.setenv("CAREERPILOT_AUTH_ENABLED", "true")
     monkeypatch.setenv("CAREERPILOT_DB_PATH", str(tmp_path / "auth_ui.db"))
+    monkeypatch.setenv("CAREERPILOT_STORAGE_DURABLE", "true")
 
     app_path = str(Path(__file__).resolve().parent.parent / "app.py")
     at = AppTest.from_file(app_path, default_timeout=30)
@@ -35,6 +36,7 @@ def test_authentication_gate_registers_and_logs_in(tmp_path, monkeypatch):
 def test_sign_out_clears_private_session_context(tmp_path, monkeypatch):
     monkeypatch.setenv("CAREERPILOT_AUTH_ENABLED", "true")
     monkeypatch.setenv("CAREERPILOT_DB_PATH", str(tmp_path / "logout_ui.db"))
+    monkeypatch.setenv("CAREERPILOT_STORAGE_DURABLE", "true")
 
     app_path = str(Path(__file__).resolve().parent.parent / "app.py")
     at = AppTest.from_file(app_path, default_timeout=30)
