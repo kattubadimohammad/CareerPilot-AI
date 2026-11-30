@@ -1132,8 +1132,9 @@ elif nav_selection == "🎤 Interview Coach":
 
                 # STAR analysis
                 star = ev.get("star_analysis", {})
+                st.caption("STAR indicators show whether each element was detected; the completeness score separately evaluates how clearly and sufficiently the answer develops those elements.")
                 st.markdown(
-                    f"**STAR Elements Detected:** "
+                    f"**STAR Elements Detected:** 
                     f"{'✅' if star.get('situation') else '❌'} Situation | "
                     f"{'✅' if star.get('task') else '❌'} Task | "
                     f"{'✅' if star.get('action') else '❌'} Action | "
@@ -1332,13 +1333,16 @@ elif nav_selection == "🗺️ Career Roadmap":
             chosen = db.get_resume(visitor_id, selected_key)
             if chosen:
                 st.session_state.active_resume_id = selected_key
-                st.session_state.active_resume_is_demo = False
+                st.session_state.active_resume_is_demo = chosen.get("filename") in {"sample_resume.pdf", "sample_resume.docx"}
                 st.session_state.active_resume_data = chosen.get("parsed_data", {})
                 st.session_state.active_resume_text = chosen.get("raw_text", "")
 
         if st.session_state.active_resume_data:
             res_data = st.session_state.active_resume_data
             candidate_name = res_data.get("candidate_name") or "Candidate"
+            experience_items = res_data.get("experience", [])
+            current_role_label = next((str(item.get("role", "")).strip() for item in experience_items if isinstance(item, dict) and item.get("role")), "Not extracted")
+            st.caption(f"**Current role extracted from resume:** {current_role_label}")
             current_skills = res_data.get("skills", [])
             # Build context only from facts extracted from the selected resume.
             experience_items = res_data.get("experience", [])
