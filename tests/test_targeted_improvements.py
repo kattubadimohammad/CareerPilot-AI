@@ -128,6 +128,7 @@ def test_interview_coach_evaluation_and_session_persistence():
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmpdir:
         temp_db_path = str(Path(tmpdir) / "test_interview.db")
         test_db = Database(temp_db_path)
+        user_id = "test-user"
         coach = InterviewCoach()
 
         question = "How do you optimize safety stock and reduce lead-time variability in supply chain analytics?"
@@ -148,9 +149,10 @@ def test_interview_coach_evaluation_and_session_persistence():
             target_role="Supply Chain Analyst",
             session_data={"question": question, "answer": user_answer, "evaluation": evaluation},
             overall_score=evaluation["overall_score"],
+            user_id=user_id,
         )
         assert sess_id > 0
-        saved = test_db.get_interview_session(sess_id)
+        saved = test_db.get_interview_session(user_id, sess_id)
         assert saved is not None
         assert saved["target_role"] == "Supply Chain Analyst"
         assert saved["overall_score"] == evaluation["overall_score"]
@@ -246,7 +248,8 @@ def test_career_roadmap_demo_profile_empty_db_persistence_apptest(tmp_path, monk
     assert "**Roadmaps:** 1" in sidebar_md
 
     check_db = Database(clean_db)
-    roadmaps = check_db.list_career_roadmaps()
+    visitor_id = at.session_state["visitor_id"]
+    roadmaps = check_db.list_career_roadmaps(visitor_id)
     assert len(roadmaps) == 1
     assert roadmaps[0]["resume_id"] is None
 
@@ -293,6 +296,7 @@ def test_interview_coach_after_demo_profile_saves_without_fk_error_apptest(tmp_p
     assert "**Interview Runs:** 1" in sidebar_md
 
     check_db = Database(clean_db)
-    sessions = check_db.list_interview_sessions()
+    visitor_id = at.session_state["visitor_id"]
+    sessions = check_db.list_interview_sessions(visitor_id)
     assert len(sessions) == 1
     assert sessions[0]["resume_id"] is None

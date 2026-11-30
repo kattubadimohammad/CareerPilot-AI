@@ -38,6 +38,7 @@ def test_full_careerpilot_flow():
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmpdir:
         db_path = Path(tmpdir) / "test_careerpilot.db"
         db = Database(db_path=db_path)
+        user_id = "test-user"
 
         # 1. Document Extraction & Contact Parsing
         contact = DocumentParser.quick_contact_extraction(SAMPLE_RESUME)
@@ -57,6 +58,7 @@ def test_full_careerpilot_flow():
             raw_text=SAMPLE_RESUME,
             candidate_name=resume_analysis["candidate_name"],
             parsed_data=resume_analysis,
+            user_id=user_id,
         )
         assert res_id > 0
 
@@ -80,6 +82,7 @@ def test_full_careerpilot_flow():
             job_description=SAMPLE_JOB,
             match_score=match_result["overall_score"],
             match_data=match_result,
+            user_id=user_id,
         )
         assert match_id > 0
 
@@ -103,6 +106,7 @@ def test_full_careerpilot_flow():
             target_role="Senior Cloud Data Engineer",
             session_data={"questions": questions, "evaluations": {0: eval_result}},
             overall_score=eval_result["overall_score"],
+            user_id=user_id,
         )
         assert sess_id > 0
 
@@ -121,11 +125,12 @@ def test_full_careerpilot_flow():
             target_role="Cloud & DevOps Architect",
             timeline_months=6,
             roadmap_data=roadmap,
+            user_id=user_id,
         )
         assert rm_id > 0
 
         # 6. Verify Dashboard Metrics Aggregation
-        stats = db.get_dashboard_stats()
+        stats = db.get_dashboard_stats(user_id)
         assert stats["resumes_count"] == 1
         assert stats["matches_count"] == 1
         assert stats["interviews_count"] == 1
