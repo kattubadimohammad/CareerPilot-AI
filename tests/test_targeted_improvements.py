@@ -300,3 +300,45 @@ def test_interview_coach_after_demo_profile_saves_without_fk_error_apptest(tmp_p
     sessions = check_db.list_interview_sessions(visitor_id)
     assert len(sessions) == 1
     assert sessions[0]["resume_id"] is None
+
+def test_two_independent_streamlit_sessions_cannot_see_each_others_records(tmp_path, monkeypatch):
+    """Verify separate Streamlit browser sessions receive distinct owners and isolated data."""
+    clean_db = tmp_path / "two_streamlit_sessions.db"
+    monkeypatch.setenv("CAREERPILOT_DB_PATH", str(clean_db))
+
+    visitor_a = AppTest.from_file(APP_PATH, default_timeout=30)
+    visitor_b = AppTest.from_file(APP_PATH, default_timeout=30)
+
+    visitor_a.run()
+    visitor_b.run()
+
+    assert not visitor_a.exception
+    assert not visitor_b.exception
+
+    owner_a = visitor_a.session_state["visitor_id"]
+    owner_b = visitor_b.session_state["visitor_id"]
+    assert owner_a != owner_b
+
+    shared_db = Database(clean_db)
+    resume_id = shared_db.save_resume(
+        user_id=owner_a,
+        filename="visitor_a_resume.pdf",
+        file_type="pdf",
+        raw_text="Private resume content for visitor A",
+        candidate_name="Visitor A",
+        parsed_data={"candidate_name": "Visitor A", "skills": ["Python"]},
+    )
+
+    # Re-run the second independent app session against the same SQLite database.
+    visitor_b.run()
+    assert not visitor_b.exception
+    assert shared_db.list_resumes(owner_a)[0]["id"] == resume_id
+    assert shared_db.list_resumes(owner_b) == []
+    assert shared_db.get_resume(owner_b, resume_id) is None
+    assert shared_db.get_dashboard_stats(owner_b)["resumes_count"] == 0
+
+    # The owning session can still access its own record.
+    visitor_a.run()
+    assert not visitor_a.exception
+    assert shared_db.get_resume(owner_a, resume_id)["candidate_name"] == "Visitor A"
+
