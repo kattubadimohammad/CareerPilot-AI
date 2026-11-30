@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 DEFAULT_DB_PATH = Path(__file__).resolve().parent.parent / "data" / "careerpilot.db"
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 LEGACY_USER_ID = "ownerless"
 OWNED_TABLES = ("resumes", "job_matches", "interview_sessions", "career_roadmaps")
 
@@ -77,6 +77,23 @@ class Database:
             )
         """)
 
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS users (
+                id TEXT PRIMARY KEY,
+                email TEXT NOT NULL UNIQUE COLLATE NOCASE,
+                password_hash TEXT NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS auth_login_attempts (
+                email TEXT PRIMARY KEY COLLATE NOCASE,
+                failures INTEGER NOT NULL DEFAULT 0,
+                window_started_at REAL NOT NULL,
+                locked_until REAL
+            )
+        """)
+
     @staticmethod
     def _ensure_user_id_columns(cursor: sqlite3.Cursor) -> None:
         for table in OWNED_TABLES:
@@ -138,6 +155,80 @@ class Database:
             raise
         finally:
             conn.close()
+
+    def create_account(self, user_id: str, email: str, password_hash: str) -> None:
+        """Create an account; email is an identifier and is not verified by this flow."""
+        user_id = self._require_user_id(user_id)
+        normalized_email = email.strip().lower()
+        if not normalized_email or not password_hash:
+            raise ValueError("A valid email and password hash are required.")
+        with self.get_connection() as conn:
+            conn.execute(
+                "INSERT INTO users (id, email, password_hash) VALUES (?, ?, ?)",
+                (user_id, normalized_email, password_hash),
+            )
+
+    def get_account_by_email(self, email: str) -> Optional[Dict[str, Any]]:
+        normalized_email = email.strip().lower()
+        with self.get_connection() as conn:
+            row = conn.execute(
+                "SELECT id, email, password_hash, created_at FROM users WHERE email = ? COLLATE NOCASE",
+                (normalized_email,),
+            ).fetchone()
+            return dict(row) if row else None
+
+    def get_login_lock(self, email: str, now: float) -> Optional[float]:
+        normalized_email = email.strip().lower()
+        with self.get_connection() as conn:
+            row = conn.execute(
+                "SELECT locked_until FROM auth_login_attempts WHERE email = ? COLLATE NOCASE",
+                (normalized_email,),
+            ).fetchone()
+            if row and row["locked_until"] and row["locked_until"] > now:
+                return float(row["locked_until"])
+            return None
+
+    def record_login_failure(self, email: str, now: float, window_seconds: int = 900,
+                             max_failures: int = 5, lock_seconds: int = 900) -> None:
+        """Track failures per normalized account identifier and apply a temporary lock."""
+        normalized_email = email.strip().lower()
+        conn = self.get_connection()
+        try:
+            conn.isolation_level = None
+            conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute(
+                "SELECT failures, window_started_at FROM auth_login_attempts WHERE email = ? COLLATE NOCASE",
+                (normalized_email,),
+            ).fetchone()
+            if row is None or now - float(row["window_started_at"]) >= window_seconds:
+                failures = 1
+                window_started = now
+            else:
+                failures = int(row["failures"]) + 1
+                window_started = float(row["window_started_at"])
+            locked_until = now + lock_seconds if failures >= max_failures else None
+            conn.execute("""
+                INSERT INTO auth_login_attempts (email, failures, window_started_at, locked_until)
+                VALUES (?, ?, ?, ?)
+                ON CONFLICT(email) DO UPDATE SET
+                    failures = excluded.failures,
+                    window_started_at = excluded.window_started_at,
+                    locked_until = excluded.locked_until
+            """, (normalized_email, failures, window_started, locked_until))
+            conn.execute("COMMIT")
+        except Exception:
+            if conn.in_transaction:
+                conn.execute("ROLLBACK")
+            raise
+        finally:
+            conn.close()
+
+    def clear_login_failures(self, email: str) -> None:
+        with self.get_connection() as conn:
+            conn.execute(
+                "DELETE FROM auth_login_attempts WHERE email = ? COLLATE NOCASE",
+                (email.strip().lower(),),
+            )
 
     @staticmethod
     def _require_user_id(user_id: str) -> str:
