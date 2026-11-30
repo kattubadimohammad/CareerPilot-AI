@@ -313,25 +313,46 @@ Return ONLY valid JSON matching this schema:
         if re.search(r"[.!?]\s+[A-Z]", user_answer):
             clarity_score += 5  # Proper sentence transitions
 
-        # 3. Completeness & STAR Detection
-        star_situation = bool(re.search(r"\b(when|situation|context|project|company|at my|working on)\b", ans_lower))
-        star_task = bool(re.search(r"\b(task|goal|objective|needed to|required|responsible for)\b", ans_lower))
-        star_action = bool(re.search(r"\b(i built|i designed|i developed|i implemented|i led|i analyzed|i created|i decided)\b", ans_lower))
-        star_result = bool(re.search(r"\b(result|outcome|impact|\d+%|\$\d+|improved|reduced|increased|successfully|delivered)\b", ans_lower))
+        # Explicit STAR headings and equivalent natural-language evidence both count.
+        star_situation = bool(re.search(r"\b(situation|context|background|when|during|while|at my|in my|on a project|our team)\b", ans_lower))
+        star_task = bool(re.search(r"\b(task|my responsibility|my goal|objective|needed to|required to|was responsible for)\b", ans_lower))
+        star_action = bool(re.search(r"\b(action|i (?:built|designed|developed|implemented|led|analyzed|created|decided|investigated|optimized|coordinated|introduced|used|would)|we (?:implemented|decided|introduced))\b", ans_lower))
+        star_result = bool(re.search(r"\b(result|outcome|impact|as a result|improved|reduced|increased|delivered|resolved|restored|prevented)\b|\b\d+(?:\.\d+)?%\b|\b\d+(?:\.\d+)?\s*(?:ms|seconds?|minutes?|hours?|rps)\b", ans_lower))
 
         star_detected_count = sum([star_situation, star_task, star_action, star_result])
-        completeness_score = min(98, 40 + (star_detected_count * 14))
+        is_design_question = bool(re.search(r"\b(how would you|how do you design|what is your approach|i would)\b", question.lower() + " " + ans_lower)) and not bool(re.search(r"\b(describe a time|tell me about a time|production outage you)\b", question.lower()))
+        if is_design_question:
+            # For hypothetical questions, reward relevant technical coverage rather
+            # than historical STAR evidence. Keep answer length as a small signal.
+            design_signals = [
+                r"\b(load balanc|horizontal scal|autoscal|pre-warm)\w*",
+                r"\b(cache|redis|cdn)\b",
+                r"\b(queue|messag|asynchronous|buffer)\w*",
+                r"\b(rate limit|circuit break|load shed|backpressure)\w*",
+                r"\b(latency|throughput|p95|p99|rps)\b",
+                r"\b(load test|benchmark|monitor|observab)\w*",
+                r"\b(database|connection pool|replica)\w*",
+            ]
+            design_coverage = sum(bool(re.search(pattern, ans_lower)) for pattern in design_signals)
+            completeness_score = min(
+                95, 55 + min(word_count, 180) // 6 + min(35, design_coverage * 5)
+            )
+        else:
+            completeness_score = min(98, 40 + (star_detected_count * 14))
 
         overall_score = round((relevance_score + clarity_score + completeness_score) / 3, 1)
 
         # Actionable feedback
         feedback = []
-        if not star_situation:
-            feedback.append("Frame the Context: Briefly specify the project, timeline, and company context before diving into details.")
+        is_experience_question = bool(re.search(r"\b(describe a time|tell me about a time|walk me through a scenario where you|production outage you)\b", question.lower()))
+        if is_experience_question and not star_situation:
+            feedback.append("Frame the Context: Describe a real project or incident. If you have not experienced one directly, clearly label your answer as hypothetical.")
+        if is_experience_question and not star_task:
+            feedback.append("Clarify your personal responsibility and what you needed to achieve.")
         if not star_action:
-            feedback.append("Own Your Actions: Use first-person active verbs ('I architected', 'I investigated') rather than generic team descriptions ('We did').")
-        if not star_result:
-            feedback.append("Quantify the Result: Close with measurable business or technical outcomes (e.g., latency dropped by 30%, zero downtime).")
+            feedback.append("Explain the specific steps you took, or would take for a hypothetical design question.")
+        if is_experience_question and not star_result:
+            feedback.append("Describe the actual outcome if known. Add a metric only if you can verify it; do not invent numbers.")
         if word_count < 50:
             feedback.append("Elaborate Further: Aim for 100-200 words to demonstrate depth of technical judgment.")
         elif word_count > 300:
@@ -374,10 +395,14 @@ CANDIDATE ANSWER:
 {user_answer}
 \"\"\"
 
-Critique the answer rigorously across three dimensions:
-1. Relevance (Does it answer the exact technical question asked?)
-2. Clarity (Is it structured, concise, and professional?)
-3. Completeness (Does it demonstrate situation, technical depth, actions taken, and measurable impact?)
+Evaluate relevance, clarity, and completeness appropriate to the question type.
+FAIRNESS AND TRUTH RULES:
+- For "How would you design..." or "What is your approach..." questions, score the technical proposal on its merits. Do not penalize it for lacking a past incident, STAR headings, or historical metrics.
+- For "Describe a time..." or production-incident questions, assess Situation, Task, Action, and Result. Explicit headings and equivalent natural-language evidence both count.
+- If the candidate openly says they lack direct experience and gives a clearly labelled hypothetical approach, reward honest framing and assess the proposed approach. Never demand fabricated experience.
+- Never invent candidate achievements, employers, technologies, measurements, or business impact. Do not require a numerical metric if none was supplied. Recommend a verified metric only when the candidate has one.
+- Do not copy illustrative numbers into the candidate's record. Label hypothetical examples clearly.
+- Scores must be 0-100. overall_score must be the mean of the three dimension scores, rounded to one decimal. STAR booleans must reflect evidence actually present.
 
 Return ONLY a valid JSON object matching this schema:
 {{
