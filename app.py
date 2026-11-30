@@ -210,25 +210,6 @@ with st.sidebar:
     is_configured = st.session_state.gemini_service.is_configured()
     key_source = st.session_state.get("gemini_key_source", "none")
 
-    # Format validation is not proof of a successful API connection.
-    # Safe status badge without exposing secret values.
-    if is_configured:
-        source_label = "Streamlit Secrets" if key_source.startswith("st.secrets[") else "Environment"
-        st.markdown(
-            f"<div style='background: #ECFDF5; border: 1px solid #A7F3D0; border-radius: 6px; padding: 6px 10px; margin-bottom: 8px;'>"
-            f"<span style='color: #065F46; font-weight: 600; font-size: 0.85rem;'>● Key format accepted ({source_label})</span>"
-            "<div style='color: #065F46; font-size: 0.75rem;'>Connection not verified — use Test API Connection.</div>"
-            f"</div>",
-            unsafe_allow_html=True,
-        )
-    else:
-        st.markdown(
-            "<div style='background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 6px; padding: 6px 10px; margin-bottom: 8px;'>"
-            "<span style='color: #475569; font-weight: 600; font-size: 0.85rem;'>○ Fallback Mode (Deterministic)</span>"
-            "</div>",
-            unsafe_allow_html=True,
-        )
-
     # Safe diagnostics explain why Gemini is inactive without exposing credentials.
     with st.expander("Gemini configuration diagnostics"):
         diagnostics = st.session_state.gemini_service.get_diagnostic_info()
@@ -257,17 +238,59 @@ with st.sidebar:
         "Gemini Model",
         ["gemini-3.5-flash", "gemini-3.5-flash-lite"],
         index=0,
+        key="gemini_model_select",
         help="Primary model is gemini-3.5-flash with automatic failover to gemini-3.5-flash-lite.",
     )
     st.session_state.gemini_service.model_name = selected_model
 
+    # A connection result is session-scoped and tied to the model that was tested.
+    if st.session_state.get("gemini_connection_tested_model") != selected_model:
+        st.session_state.gemini_connection_status = None
+        st.session_state.gemini_connection_message = None
+
     if st.button("Test API Connection", width="stretch"):
         with st.spinner("Testing connection..."):
             ok, msg = st.session_state.gemini_service.test_connection()
-            if ok:
-                st.success(msg)
-            else:
-                st.error(msg)
+        st.session_state.gemini_connection_status = ok
+        st.session_state.gemini_connection_tested_model = selected_model
+        st.session_state.gemini_connection_message = msg
+
+    if is_configured:
+        source_label = "Streamlit Secrets" if key_source.startswith("st.secrets[") else "Environment"
+        connection_ok = st.session_state.get("gemini_connection_status") is True
+        connection_failed = st.session_state.get("gemini_connection_status") is False
+        if connection_ok:
+            status_text = f"Connected: {st.session_state.gemini_connection_message}"
+            status_color, border_color = "#065F46", "#A7F3D0"
+            background = "#ECFDF5"
+        elif connection_failed:
+            status_text = f"Connection failed: {st.session_state.gemini_connection_message}"
+            status_color, border_color = "#991B1B", "#FECACA"
+            background = "#FEF2F2"
+        else:
+            status_text = "Connection not verified — use Test API Connection."
+            status_color, border_color = "#475569", "#CBD5E1"
+            background = "#F8FAFC"
+        st.markdown(
+            f"<div style='background: {background}; border: 1px solid {border_color}; border-radius: 6px; padding: 6px 10px; margin-bottom: 8px;'>"
+            f"<span style='color: #065F46; font-weight: 600; font-size: 0.85rem;'>● Key format accepted ({source_label})</span>"
+            f"<div style='color: {status_color}; font-size: 0.75rem;'>{html.escape(status_text)}</div>"
+            f"</div>",
+            unsafe_allow_html=True,
+        )
+        if connection_ok:
+            st.success(st.session_state.gemini_connection_message)
+        elif connection_failed:
+            st.error(st.session_state.gemini_connection_message)
+    else:
+        st.session_state.gemini_connection_status = None
+        st.session_state.gemini_connection_message = None
+        st.markdown(
+            "<div style='background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 6px; padding: 6px 10px; margin-bottom: 8px;'>"
+            "<span style='color: #475569; font-weight: 600; font-size: 0.85rem;'>○ Fallback Mode (Deterministic)</span>"
+            "</div>",
+            unsafe_allow_html=True,
+        )
 
     st.divider()
 
