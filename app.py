@@ -990,7 +990,7 @@ elif nav_selection == "🎯 Job Matcher & ATS":
             else:
                 st.success(f"🛡️ **Truth-Shield Verification:** Approved {approved} grounded rewrite(s) · 0 fabricated claims detected.")
         else:
-            st.info("🛡️ **Truth-Shield:** AI rewrite verification was not run for this result. Deterministic scoring uses extracted resume evidence; review recommendations before using them.")
+            st.info("🛡️ **Truth-Shield Verification:** AI rewrite verification was not run for this result. Deterministic scoring uses extracted resume evidence; review recommendations before using them.")
 
         if m.get("fit_summary"):
             st.info(f"**Evidence-Verified Fit Summary:** {m['fit_summary']}")
@@ -1352,7 +1352,7 @@ elif nav_selection == "🗺️ Career Roadmap":
             candidate_context = " ".join(part for part in [str(res_data.get("summary", "")).strip(), *experience_context_parts] if part)
             resume_id_for_roadmap = _persisted_resume_id(st.session_state.active_resume_id)
             profile_badge = f"ID #{resume_id_for_roadmap}" if resume_id_for_roadmap is not None else "Demo Profile"
-            st.success(f"**Candidate profile:** {candidate_name} ({profile_badge})")
+            st.success(f"**Loaded Profile:** {candidate_name} ({profile_badge})")
             st.caption(f"**Target role:** {target_role}")
             if st.session_state.get("active_resume_is_demo"):
                 st.warning("Synthetic demonstration profile — Alex Morgan is fictional. Its skills and experience are sample data, not a real candidate record.")
