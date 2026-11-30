@@ -12,6 +12,7 @@ import pandas as pd
 import streamlit as st
 
 from src.database import Database
+from src.auth import AuthService
 from src.document_parser import DocumentParser, DocumentValidationError
 from src.gemini_service import GeminiService, load_gemini_api_key_with_source
 from src.resume_analyzer import ResumeAnalyzer
@@ -45,11 +46,64 @@ def get_database(db_path: str = ""):
 
 db = get_database(os.environ.get("CAREERPILOT_DB_PATH", ""))
 
-# Anonymous ownership boundary for this Streamlit browser session.
-# This is session isolation, not authentication or a durable account identity.
-if "visitor_id" not in st.session_state:
-    st.session_state.visitor_id = str(uuid.uuid4())
-visitor_id = st.session_state.visitor_id
+# Authentication is opt-in during rollout. Enable with CAREERPILOT_AUTH_ENABLED=true
+# (or AUTH_ENABLED=true in Streamlit secrets) after configuring persistent storage.
+def _auth_feature_enabled() -> bool:
+    env_value = os.environ.get("CAREERPILOT_AUTH_ENABLED", "").strip().lower()
+    if env_value:
+        return env_value in {"1", "true", "yes", "on"}
+    try:
+        return str(st.secrets.get("AUTH_ENABLED", "false")).strip().lower() in {"1", "true", "yes", "on"}
+    except Exception:
+        return False
+
+
+AUTH_ENABLED = _auth_feature_enabled()
+auth_service = AuthService(db) if AUTH_ENABLED else None
+
+if AUTH_ENABLED:
+    if "authenticated_user_id" not in st.session_state:
+        st.session_state.authenticated_user_id = None
+        st.session_state.authenticated_email = None
+
+    if not st.session_state.authenticated_user_id:
+        st.title("🔐 Welcome to CareerPilot AI")
+        st.caption("Sign in to access your private career workspace, or create an account.")
+        login_tab, register_tab = st.tabs(["Sign in", "Create account"])
+        with login_tab:
+            with st.form("account_login_form"):
+                login_email = st.text_input("Email address", key="auth_login_email")
+                login_password = st.text_input("Password", type="password", key="auth_login_password")
+                login_submit = st.form_submit_button("Sign in", type="primary", width="stretch")
+            if login_submit:
+                account, message = auth_service.authenticate(login_email, login_password)
+                if account:
+                    st.session_state.authenticated_user_id = account["id"]
+                    st.session_state.authenticated_email = account["email"]
+                    st.rerun()
+                st.error(message)
+        with register_tab:
+            st.info("Your email is used as an account identifier; this version does not verify email ownership.")
+            with st.form("account_register_form"):
+                register_email = st.text_input("Email address", key="auth_register_email")
+                register_password = st.text_input("Password (minimum 12 characters)", type="password", key="auth_register_password")
+                register_confirm = st.text_input("Confirm password", type="password", key="auth_register_confirm")
+                register_submit = st.form_submit_button("Create account", width="stretch")
+            if register_submit:
+                try:
+                    created, message = auth_service.register(register_email, register_password, register_confirm)
+                    (st.success if created else st.error)(message)
+                except Exception:
+                    st.error("Account creation is temporarily unavailable. Please try again.")
+        st.caption("Passwords are stored as Argon2id hashes. Existing anonymous records are not automatically transferred.")
+        st.stop()
+
+    visitor_id = st.session_state.authenticated_user_id
+else:
+    # Backward-compatible guest mode: isolated to this Streamlit browser session.
+    if "visitor_id" not in st.session_state:
+        st.session_state.visitor_id = str(uuid.uuid4())
+    visitor_id = st.session_state.visitor_id
 
 
 def get_gemini_api_key() -> tuple[str, str]:
@@ -294,6 +348,13 @@ with st.sidebar:
         )
 
     st.divider()
+
+    if AUTH_ENABLED:
+        st.caption(f"Signed in as {st.session_state.authenticated_email}")
+        if st.button("Sign out", width="stretch"):
+            st.session_state.authenticated_user_id = None
+            st.session_state.authenticated_email = None
+            st.rerun()
 
     # Database Quick Stats (live placeholder refreshed after page actions)
     sidebar_stats_placeholder = st.empty()
