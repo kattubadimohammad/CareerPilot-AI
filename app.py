@@ -12,6 +12,7 @@ import pandas as pd
 import streamlit as st
 
 from src.database import Database
+from src.storage_config import authentication_storage_readiness
 from src.auth import AuthService
 from src.document_parser import DocumentParser, DocumentValidationError
 from src.gemini_service import GeminiService, load_gemini_api_key_with_source
@@ -46,19 +47,29 @@ def get_database(db_path: str = ""):
 
 db = get_database(os.environ.get("CAREERPILOT_DB_PATH", ""))
 
-# Authentication is opt-in during rollout. Enable with CAREERPILOT_AUTH_ENABLED=true
-# (or AUTH_ENABLED=true in Streamlit secrets) after configuring persistent storage.
-def _auth_feature_enabled() -> bool:
-    env_value = os.environ.get("CAREERPILOT_AUTH_ENABLED", "").strip().lower()
+# Authentication is opt-in and fails closed unless durable storage is explicitly configured.
+def _config_value(env_name: str, secret_name: str, default: str = "") -> str:
+    env_value = os.environ.get(env_name, "").strip()
     if env_value:
-        return env_value in {"1", "true", "yes", "on"}
+        return env_value
     try:
-        return str(st.secrets.get("AUTH_ENABLED", "false")).strip().lower() in {"1", "true", "yes", "on"}
+        return str(st.secrets.get(secret_name, default)).strip()
     except Exception:
-        return False
+        return default
 
 
-AUTH_ENABLED = _auth_feature_enabled()
+_auth_requested = _config_value("CAREERPILOT_AUTH_ENABLED", "AUTH_ENABLED", "false")
+_storage_acknowledged = _config_value(
+    "CAREERPILOT_STORAGE_DURABLE", "CAREERPILOT_STORAGE_DURABLE", "false"
+)
+AUTH_ENABLED, _storage_readiness_message = authentication_storage_readiness(
+    _auth_requested,
+    os.environ.get("CAREERPILOT_DB_PATH", ""),
+    _storage_acknowledged,
+)
+if str(_auth_requested).strip().lower() in {"1", "true", "yes", "on"} and not AUTH_ENABLED:
+    st.warning(_storage_readiness_message)
+
 auth_service = AuthService(db) if AUTH_ENABLED else None
 
 if AUTH_ENABLED:
