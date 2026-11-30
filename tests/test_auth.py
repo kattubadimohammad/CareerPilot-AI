@@ -51,6 +51,11 @@ def test_login_success_and_wrong_password(tmp_path):
     assert account is None
     assert message == "Email or password is incorrect."
 
+    # An overlong value sharing the complete password prefix must not authenticate.
+    account, message = auth.authenticate("user@example.com", "Correct-Horse-12!" + ("x" * 200))
+    assert account is None
+    assert message == "Email or password is incorrect."
+
 
 def test_five_failed_logins_temporarily_lock_account(tmp_path, monkeypatch):
     db = Database(tmp_path / "auth.db")
