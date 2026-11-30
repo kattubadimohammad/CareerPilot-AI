@@ -105,12 +105,23 @@ class JobMatcher:
             match = re.match(r"^\s*about\s+(.+?)\s*:\s*$", line, re.I)
             if match:
                 metadata_terms.update(re.findall(r"\b[a-zA-Z]{3,25}\b", match.group(1).lower()))
-        metadata_terms.difference_update(title_terms)
-        words = re.findall(r"\b[a-zA-Z]{2,25}\b", (job_text or "").lower())
+        # Count title terms even when they overlap with an employer name (for
+        # example, "Cloud" in both "Horizon Cloud" and "Cloud Engineer").
+        # Exclude metadata lines and suppress employer/location terms elsewhere.
         counts: Dict[str, int] = {}
-        for word in words:
-            if word not in stop_words and word not in metadata_terms and (len(word) >= 3 or word in short_allowlist):
-                counts[word] = counts.get(word, 0) + 1
+        for line in (job_text or "").splitlines():
+            if re.match(r"^\s*(?:company|employer|location)\s*:", line, re.I):
+                continue
+            if re.match(r"^\s*about\s+.+?\s*:\s*$", line, re.I):
+                continue
+            is_title_line = bool(re.match(r"^\s*(?:title|job\s*title|position)\s*:", line, re.I))
+            for word in re.findall(r"\b[a-zA-Z]{2,25}\b", line.lower()):
+                if word in stop_words:
+                    continue
+                if word in metadata_terms and not (is_title_line and word in title_terms):
+                    continue
+                if len(word) >= 3 or word in short_allowlist:
+                    counts[word] = counts.get(word, 0) + 1
         ranked = sorted(counts.items(), key=lambda item: (-item[1], item[0]))
         return ranked[:max(0, top_n)]
 
