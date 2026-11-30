@@ -60,15 +60,16 @@ class AuthService:
         account = self.db.get_account_by_email(normalized)
         # Bound attacker-controlled input before invoking the memory-hard hash verifier.
         supplied_password = password if isinstance(password, str) else ""
-        if len(supplied_password) > _PASSWORD_MAX_LENGTH:
-            supplied_password = supplied_password[:_PASSWORD_MAX_LENGTH]
+        oversized_password = len(supplied_password) > _PASSWORD_MAX_LENGTH
+        if oversized_password:
+            supplied_password = ""
         stored_hash = account["password_hash"] if account else self._dummy_hash
         try:
             valid = self.hasher.verify(stored_hash, supplied_password)
         except (VerifyMismatchError, VerificationError, InvalidHashError):
             valid = False
 
-        if not account or not valid:
+        if not account or not valid or oversized_password:
             self.db.record_login_failure(normalized, now)
             return None, "Email or password is incorrect."
         self.db.clear_login_failures(normalized)
