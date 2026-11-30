@@ -2,6 +2,7 @@
 Your Career. Your Potential. Powered by AI.
 """
 import html
+import hashlib
 import io
 import json
 import os
@@ -426,18 +427,33 @@ if nav_selection == "📊 Executive Dashboard":
                     st.success("Loaded demonstration resume into active session!")
                     st.rerun()
 
-    # Recent Records Table & Privacy Management
+    # Recent Records History: show every owned record type, not only resumes.
     st.subheader("🕒 Recent Analysis History")
     recent_resumes = db.list_resumes(visitor_id)
-    if recent_resumes:
-        df_resumes = pd.DataFrame(recent_resumes)
-        st.dataframe(df_resumes, width="stretch")
+    recent_matches = db.list_job_matches(visitor_id, limit=10)
+    recent_interviews = db.list_interview_sessions(visitor_id, limit=10)
+    recent_roadmaps = db.list_career_roadmaps(visitor_id, limit=10)
 
+    history_tabs = st.tabs(["Resumes", "Job Matches", "Interview Sessions", "Career Roadmaps"])
+    history_sets = [
+        (history_tabs[0], recent_resumes, "No resume records in this browser session."),
+        (history_tabs[1], recent_matches, "No job-match records in this browser session."),
+        (history_tabs[2], recent_interviews, "No interview records in this browser session."),
+        (history_tabs[3], recent_roadmaps, "No roadmap records in this browser session."),
+    ]
+    for tab, records, empty_message in history_sets:
+        with tab:
+            if records:
+                st.dataframe(pd.DataFrame(records), width="stretch", hide_index=True)
+            else:
+                st.caption(empty_message)
+
+    if recent_resumes:
         with st.expander("🛡️ Privacy & Data Management (Delete Resume & Associated Records)"):
-            st.caption("Under GDPR / CCPA right-to-be-forgotten, you can permanently purge any stored candidate resume and all linked job matches, interviews, and roadmaps.")
+            st.caption("Permanently delete a resume and its associated job matches, interviews, and roadmaps.")
             del_options = {r["id"]: f"#{r['id']} - {r['candidate_name']} ({r['filename']}) - {r['created_at']}" for r in recent_resumes}
             selected_del_id = st.selectbox("Select Resume to Permanently Delete", options=list(del_options.keys()), format_func=lambda x: del_options[x], key="del_resume_select")
-            
+
             confirm_del = st.checkbox("I confirm I want to permanently delete this resume and all associated evaluations.", key="confirm_del_check")
             if st.button("🗑️ Permanently Delete Resume & Associated Records", type="secondary", disabled=not confirm_del):
                 deleted_counts = db.delete_resume_and_associated(visitor_id, selected_del_id)
@@ -449,8 +465,12 @@ if nav_selection == "📊 Executive Dashboard":
                     st.session_state.last_analyzed_file_sig = None
                 st.success(f"Permanently purged Resume #{selected_del_id} and all associated records: {deleted_counts['matches_deleted']} job matches, {deleted_counts['interviews_deleted']} interviews, {deleted_counts['roadmaps_deleted']} roadmaps.")
                 st.rerun()
-    else:
-        st.caption("No historical records saved yet. Start by parsing a resume.")
+
+    st.info(
+        "Privacy note: records are scoped to this anonymous browser session. "
+        "A new session may not see records saved in an earlier session; "
+        "cross-session account access requires authentication."
+    )
 
 
 # ==============================================================================
@@ -1019,24 +1039,55 @@ elif nav_selection == "🎤 Interview Coach":
 
             st.divider()
 
-        # Save session button
+        # Save session once per evaluated interview snapshot. The fingerprint also
+        # changes when answers/evaluations or generated questions change.
         if st.session_state.get("current_interview_evaluations"):
-            if st.button("💾 Save Completed Interview Session to Database", type="primary"):
-                evals = st.session_state.current_interview_evaluations
+            evals = st.session_state.current_interview_evaluations
+            answer_snapshot = {
+                str(idx): st.session_state.get(f"ans_{idx}", "")
+                for idx in range(len(questions))
+            }
+            snapshot = {
+                "role": target_role,
+                "questions": questions,
+                "answers": answer_snapshot,
+                "evaluations": evals,
+            }
+            snapshot_fingerprint = hashlib.sha256(
+                json.dumps(snapshot, sort_keys=True, default=str).encode("utf-8")
+            ).hexdigest()
+            saved_fingerprint = st.session_state.get("saved_interview_fingerprint")
+            already_saved = saved_fingerprint == snapshot_fingerprint
+
+            if already_saved:
+                st.success(
+                    f"Interview session already saved (ID #{st.session_state.saved_interview_session_id}) "
+                    f"with overall score of {st.session_state.saved_interview_score}%."
+                )
+
+            if st.button(
+                "💾 Save Completed Interview Session to Database",
+                type="primary",
+                disabled=already_saved,
+            ):
                 scores = [e.get("overall_score", 0) for e in evals.values()]
                 avg_score = round(sum(scores) / len(scores), 1) if scores else 0.0
-
                 sess_id = db.save_interview_session(
-                        user_id=visitor_id,
-                        resume_id=_persisted_resume_id(st.session_state.active_resume_id),
+                    user_id=visitor_id,
+                    resume_id=_persisted_resume_id(st.session_state.active_resume_id),
                     target_role=target_role,
                     session_data={
                         "questions": questions,
+                        "answers": answer_snapshot,
                         "evaluations": evals,
                     },
                     overall_score=avg_score,
                 )
+                st.session_state.saved_interview_fingerprint = snapshot_fingerprint
+                st.session_state.saved_interview_session_id = sess_id
+                st.session_state.saved_interview_score = avg_score
                 st.success(f"Interview session saved successfully (ID #{sess_id}) with overall score of {avg_score}%!")
+                st.rerun()
 
 
 # ==============================================================================
