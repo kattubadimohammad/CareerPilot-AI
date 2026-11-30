@@ -108,3 +108,15 @@ The optional authentication service now applies progressive per-email lockouts:
 - Passwords must contain 12–128 characters; oversized login input is rejected before password verification.
 
 **Known limitations:** this is still per-email throttling, not IP-aware rate limiting. The Streamlit application does not currently have a configured trusted-proxy client-IP source, so forwarded-IP headers must not be trusted or used as a security control. Email verification and password recovery are not implemented; both require a verified email-delivery workflow and secure single-use token storage. Do not describe SEC-03 as complete production authentication or enable authentication on Streamlit Community Cloud.
+
+
+## 7. Storage readiness gate (SEC-05)
+
+Account authentication now fails closed unless all three conditions are met:
+- Authentication is explicitly requested with `CAREERPILOT_AUTH_ENABLED=true` (or `AUTH_ENABLED=true` in Streamlit secrets).
+- `CAREERPILOT_DB_PATH` points to an explicitly configured database location.
+- `CAREERPILOT_STORAGE_DURABLE=true` is set only after the operator has verified that the database location is durable and that backup/restore has been tested.
+
+For a single-host Docker deployment, the database path should point inside the durable host-mounted volume (for example, `/app/data/careerpilot.db`). Do not set the durability acknowledgement for Streamlit Community Cloud's local filesystem.
+
+**Important:** this is a fail-closed configuration guard, not an automatic durability detector. It cannot prove that a path is mounted, persistent, encrypted, backed up, or recoverable. A remote PostgreSQL/hosted database adapter, automated encrypted off-host backups, and a verified restore drill remain separate work and are not delivered by SEC-05.
