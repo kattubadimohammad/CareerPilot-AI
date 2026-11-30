@@ -5,6 +5,7 @@ import html
 import io
 import json
 import os
+import uuid
 from pathlib import Path
 import pandas as pd
 import streamlit as st
@@ -42,6 +43,13 @@ def get_database(db_path: str = ""):
 
 
 db = get_database(os.environ.get("CAREERPILOT_DB_PATH", ""))
+
+# Anonymous ownership boundary for this Streamlit browser session.
+# This is session isolation, not authentication or a durable account identity.
+if "visitor_id" not in st.session_state:
+    st.session_state.visitor_id = str(uuid.uuid4())
+visitor_id = st.session_state.visitor_id
+
 
 def get_gemini_api_key() -> tuple[str, str]:
     """Load the key and preserve the exact source reported by the service helper."""
@@ -267,7 +275,7 @@ with st.sidebar:
     sidebar_stats_placeholder = st.empty()
 
     def render_sidebar_stats(placeholder) -> None:
-        current_stats = db.get_dashboard_stats()
+        current_stats = db.get_dashboard_stats(visitor_id)
         with placeholder.container():
             st.markdown("### 📈 Stored Records")
             st.write(f"- **Resumes Saved:** {current_stats['resumes_count']}")
@@ -300,7 +308,7 @@ if nav_selection == "📊 Executive Dashboard":
         unsafe_allow_html=True,
     )
 
-    stats = db.get_dashboard_stats()
+    stats = db.get_dashboard_stats(visitor_id)
 
     col1, col2, col3, col4 = st.columns(4)
     with col1:
@@ -380,6 +388,7 @@ if nav_selection == "📊 Executive Dashboard":
                     analyzer = ResumeAnalyzer(st.session_state.gemini_service)
                     parsed = analyzer.analyze_resume(text, "sample_resume.pdf")
                     res_id = db.save_resume(
+                        user_id=visitor_id,
                         filename="sample_resume.pdf",
                         file_type="pdf",
                         raw_text=text,
@@ -396,7 +405,7 @@ if nav_selection == "📊 Executive Dashboard":
 
     # Recent Records Table & Privacy Management
     st.subheader("🕒 Recent Analysis History")
-    recent_resumes = db.list_resumes()
+    recent_resumes = db.list_resumes(visitor_id)
     if recent_resumes:
         df_resumes = pd.DataFrame(recent_resumes)
         st.dataframe(df_resumes, width="stretch")
@@ -408,7 +417,7 @@ if nav_selection == "📊 Executive Dashboard":
             
             confirm_del = st.checkbox("I confirm I want to permanently delete this resume and all associated evaluations.", key="confirm_del_check")
             if st.button("🗑️ Permanently Delete Resume & Associated Records", type="secondary", disabled=not confirm_del):
-                deleted_counts = db.delete_resume_and_associated(selected_del_id)
+                deleted_counts = db.delete_resume_and_associated(visitor_id, selected_del_id)
                 if st.session_state.active_resume_id == selected_del_id:
                     st.session_state.active_resume_data = None
                     st.session_state.active_resume_text = ""
@@ -486,6 +495,7 @@ elif nav_selection == "📄 Resume Intelligence":
 
                     status_box.write("💾 Step 3/4: Storing candidate record in database...")
                     res_id = db.save_resume(
+                        user_id=visitor_id,
                         filename=filename,
                         file_type=file_type,
                         raw_text=raw_text,
@@ -623,7 +633,7 @@ elif nav_selection == "🎯 Job Matcher & ATS":
     )
 
     # Candidate Resume Selection
-    resumes_list = db.list_resumes()
+    resumes_list = db.list_resumes(visitor_id)
     selected_resume_id = None
 
     if resumes_list:
@@ -647,7 +657,8 @@ elif nav_selection == "🎯 Job Matcher & ATS":
                 analyzer = ResumeAnalyzer(st.session_state.gemini_service)
                 parsed = analyzer.analyze_resume(text, "sample_resume.pdf")
                 res_id = db.save_resume(
-                    filename="sample_resume.pdf",
+                        user_id=visitor_id,
+                        filename="sample_resume.pdf",
                     file_type=ftype,
                     raw_text=text,
                     candidate_name=parsed.get("candidate_name", "Alex Morgan"),
@@ -710,7 +721,7 @@ elif nav_selection == "🎯 Job Matcher & ATS":
         elif not job_description_text.strip():
             st.error("Please paste or load a job description.")
         else:
-            resume_record = db.get_resume(selected_resume_id)
+            resume_record = db.get_resume(visitor_id, selected_resume_id)
             if not resume_record:
                 st.error("Could not fetch selected resume.")
             else:
@@ -731,6 +742,7 @@ elif nav_selection == "🎯 Job Matcher & ATS":
 
                     # Persist to database
                     match_id = db.save_job_match(
+                        user_id=visitor_id,
                         resume_id=selected_resume_id,
                         job_title=resolved_title,
                         job_description=job_description_text,
@@ -868,7 +880,7 @@ elif nav_selection == "🎯 Job Matcher & ATS":
     # Persisted match history for the selected candidate.
     st.divider()
     st.subheader("🕒 Recent Job Match History")
-    recent_matches = db.list_job_matches(limit=10)
+    recent_matches = db.list_job_matches(visitor_id, limit=10)
     candidate_matches = [item for item in recent_matches if item.get("resume_id") == selected_resume_id]
     if candidate_matches:
         history_df = pd.DataFrame(candidate_matches)
@@ -992,7 +1004,8 @@ elif nav_selection == "🎤 Interview Coach":
                 avg_score = round(sum(scores) / len(scores), 1) if scores else 0.0
 
                 sess_id = db.save_interview_session(
-                    resume_id=_persisted_resume_id(st.session_state.active_resume_id),
+                        user_id=visitor_id,
+                        resume_id=_persisted_resume_id(st.session_state.active_resume_id),
                     target_role=target_role,
                     session_data={
                         "questions": questions,
@@ -1034,7 +1047,7 @@ elif nav_selection == "🗺️ Career Roadmap":
 
     # Candidate Resume Profile Selection & Personalization
     st.markdown("### 👤 Candidate Profile & Skills Baseline")
-    saved_resumes = db.list_resumes()
+    saved_resumes = db.list_resumes(visitor_id)
 
     # Build options dictionary: saved database resumes + demonstration profile
     resume_options = {}
@@ -1088,7 +1101,7 @@ elif nav_selection == "🗺️ Career Roadmap":
             or st.session_state.get("active_resume_is_demo")
             or not st.session_state.active_resume_data
         ):
-            chosen = db.get_resume(selected_key)
+            chosen = db.get_resume(visitor_id, selected_key)
             if chosen:
                 st.session_state.active_resume_id = selected_key
                 st.session_state.active_resume_is_demo = False
@@ -1126,7 +1139,8 @@ elif nav_selection == "🗺️ Career Roadmap":
 
             # Save to SQLite (demonstration profiles persist with resume_id=None)
             rm_id = db.save_career_roadmap(
-                resume_id=_persisted_resume_id(st.session_state.active_resume_id),
+                        user_id=visitor_id,
+                        resume_id=_persisted_resume_id(st.session_state.active_resume_id),
                 target_role=target_role,
                 timeline_months=timeline_months,
                 roadmap_data=roadmap,
