@@ -270,20 +270,33 @@ def test_interview_coach_after_demo_profile_saves_without_fk_error_apptest(tmp_p
     assert not at.exception
     assert at.session_state.active_resume_id is None
 
-    # Now switch to Interview Coach, generate questions, evaluate Q1, and save session
+    # Switch to Interview Coach, generate questions, and verify partial sessions
+    # cannot be saved until every answer has a current evaluation.
     at.sidebar.radio[0].set_value("🎤 Interview Coach").run()
     assert not at.exception
 
     gen_q_btn = next(b for b in at.button if "Generate Interview Questions" in b.label)
     gen_q_btn.click().run()
     assert not at.exception
+    questions = at.session_state.current_interview_questions
+    assert len(questions) >= 1
 
-    at.text_area[0].set_value(
-        "In a high-traffic API outage, my task was to restore SLA. I added Redis caching and indexed slow SQL queries, cutting p99 latency by 40%."
-    ).run()
+    answer = (
+        "In a high-traffic API outage, my task was to restore the service. "
+        "I reviewed logs, added Redis caching, and indexed slow SQL queries. "
+        "As a result, p99 latency improved by 40%."
+    )
+    at.text_area(key="ans_0").set_value(answer).run()
     eval_btn = next(b for b in at.button if "Submit & Evaluate Q1" in b.label)
     eval_btn.click().run()
     assert not at.exception
+    assert not any("Save Completed Interview Session" in b.label for b in at.button)
+
+    for idx in range(1, len(questions)):
+        at.text_area(key=f"ans_{idx}").set_value(answer).run()
+        eval_btn = next(b for b in at.button if f"Submit & Evaluate Q{idx + 1}" in b.label)
+        eval_btn.click().run()
+        assert not at.exception
 
     save_btn = next(b for b in at.button if "Save Completed Interview Session" in b.label)
     save_btn.click().run()
