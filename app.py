@@ -1075,6 +1075,7 @@ elif nav_selection == "🎤 Interview Coach":
             st.session_state.current_interview_questions = questions
             st.session_state.current_interview_answers = {}
             st.session_state.current_interview_evaluations = {}
+            st.session_state.current_interview_evaluated_answers = {}
             # A newly generated interview is a new saveable session, even if
             # the provider happens to return identical questions.
             st.session_state.pop("saved_interview_fingerprint", None)
@@ -1112,6 +1113,7 @@ elif nav_selection == "🎤 Interview Coach":
                 with st.spinner("Evaluating your answer against professional interview rubric..."):
                     evaluation = coach.evaluate_answer(q.get("question"), user_ans, role=target_role)
                     st.session_state.current_interview_evaluations[idx] = evaluation
+                    st.session_state.current_interview_evaluated_answers[idx] = user_ans
 
             # Display evaluation for this question if available
             if idx in st.session_state.get("current_interview_evaluations", {}):
@@ -1154,10 +1156,11 @@ elif nav_selection == "🎤 Interview Coach":
             str(idx): st.session_state.get(f"ans_{idx}", "")
             for idx in range(len(questions))
         }
-        completed = InterviewCoach.is_interview_complete(questions, answer_snapshot, evals)
+        evaluated_answers = st.session_state.get("current_interview_evaluated_answers", {})
+        completed = InterviewCoach.is_interview_complete(questions, answer_snapshot, evals, evaluated_answers)
         evaluated_count = sum(
             1 for idx in range(len(questions))
-            if str(idx) in evals and answer_snapshot.get(str(idx), "").strip()
+            if (str(idx) in evals or idx in evals) and answer_snapshot.get(str(idx), "").strip()
         )
         total_questions = len(questions)
         st.caption(f"Interview progress: {evaluated_count}/{total_questions} answers evaluated.")
