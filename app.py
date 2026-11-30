@@ -1134,7 +1134,7 @@ elif nav_selection == "🎤 Interview Coach":
                 star = ev.get("star_analysis", {})
                 st.caption("STAR indicators show whether each element was detected; the completeness score separately evaluates how clearly and sufficiently the answer develops those elements.")
                 st.markdown(
-                    f"**STAR Elements Detected:** 
+                    f"**STAR Elements Detected:** "
                     f"{'✅' if star.get('situation') else '❌'} Situation | "
                     f"{'✅' if star.get('task') else '❌'} Task | "
                     f"{'✅' if star.get('action') else '❌'} Action | "
@@ -1345,7 +1345,6 @@ elif nav_selection == "🗺️ Career Roadmap":
             st.caption(f"**Current role extracted from resume:** {current_role_label}")
             current_skills = res_data.get("skills", [])
             # Build context only from facts extracted from the selected resume.
-            experience_items = res_data.get("experience", [])
             experience_context_parts = [str(item.get("highlights", "")).strip() for item in experience_items if isinstance(item, dict) and item.get("highlights")]
             candidate_context = " ".join(part for part in [str(res_data.get("summary", "")).strip(), *experience_context_parts] if part)
             resume_id_for_roadmap = _persisted_resume_id(st.session_state.active_resume_id)
