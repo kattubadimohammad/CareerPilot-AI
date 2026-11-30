@@ -90,3 +90,5 @@ def test_interview_completion_requires_every_answer_and_evaluation():
     assert not InterviewCoach.is_interview_complete(questions, answers, {"0": evaluations["0"]})
     assert not InterviewCoach.is_interview_complete(questions, {"0": " ", "1": "Second answer"}, evaluations)
     assert not InterviewCoach.is_interview_complete([], {}, {})
+    assert not InterviewCoach.is_interview_complete(questions, answers, evaluations, {"0": "A complete answer", "1": "Old answer"})
+    assert not InterviewCoach.is_interview_complete(questions, answers, {"0": {"overall_score": 101}, "1": evaluations["1"]})
