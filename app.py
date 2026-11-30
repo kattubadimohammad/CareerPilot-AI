@@ -973,6 +973,11 @@ elif nav_selection == "🎤 Interview Coach":
             st.session_state.current_interview_questions = questions
             st.session_state.current_interview_answers = {}
             st.session_state.current_interview_evaluations = {}
+            # A newly generated interview is a new saveable session, even if
+            # the provider happens to return identical questions.
+            st.session_state.pop("saved_interview_fingerprint", None)
+            st.session_state.pop("saved_interview_session_id", None)
+            st.session_state.pop("saved_interview_score", None)
 
     if "current_interview_questions" in st.session_state:
         questions = st.session_state.current_interview_questions
