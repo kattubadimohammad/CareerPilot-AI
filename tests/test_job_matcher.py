@@ -825,3 +825,22 @@ The engineer will maintain Python APIs and PostgreSQL systems.
     assert "python" in keywords
     assert "postgresql" in keywords
     assert "cloud" in keywords
+
+def test_ats_keywords_keep_real_body_terms_that_overlap_employer_name():
+    job_text = """Title: Senior Backend Engineer
+Company: Horizon Cloud Innovations
+Location: San Francisco
+About Horizon Cloud Innovations:
+Build and operate cloud infrastructure for distributed backend services.
+Required: Python, PostgreSQL, Docker and Kubernetes.
+"""
+    keywords = dict(JobMatcher.extract_ats_keywords(job_text, top_n=30))
+
+    # Employer/location metadata must not leak into ATS ranking.
+    assert "horizon" not in keywords
+    assert "innovations" not in keywords
+    assert "san" not in keywords
+    assert "francisco" not in keywords
+
+    # "Cloud" is a genuine body requirement despite also appearing in the employer name.
+    assert "cloud" in keywords
