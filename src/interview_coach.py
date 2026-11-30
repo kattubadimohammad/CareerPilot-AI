@@ -176,7 +176,7 @@ class InterviewCoach:
     """Manages interview simulation and structured rubric evaluation."""
 
     @staticmethod
-    def is_interview_complete(questions, answers, evaluations) -> bool:
+    def is_interview_complete(questions, answers, evaluations, evaluated_answers=None) -> bool:
         """Require a non-empty answer and an evaluation for every question."""
         if not isinstance(questions, (list, tuple)) or not questions:
             return False
@@ -195,6 +195,10 @@ class InterviewCoach:
                 return False
             if not 0 <= score <= 100:
                 return False
+            if evaluated_answers is not None:
+                evaluated_answer = evaluated_answers.get(str(index), evaluated_answers.get(index, ""))
+                if not isinstance(evaluated_answer, str) or evaluated_answer.strip() != answer.strip():
+                    return False
         return True
 
     def __init__(self, gemini_service: Optional[GeminiService] = None):
