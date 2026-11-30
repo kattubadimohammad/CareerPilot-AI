@@ -78,6 +78,10 @@ if AUTH_ENABLED:
             if login_submit:
                 account, message = auth_service.authenticate(login_email, login_password)
                 if account:
+                    # Clear any prior account/guest context before binding this session to the account.
+                    for state_key in list(st.session_state.keys()):
+                        if state_key not in {"authenticated_user_id", "authenticated_email"}:
+                            del st.session_state[state_key]
                     st.session_state.authenticated_user_id = account["id"]
                     st.session_state.authenticated_email = account["email"]
                     st.rerun()
@@ -352,8 +356,9 @@ with st.sidebar:
     if AUTH_ENABLED:
         st.caption(f"Signed in as {st.session_state.authenticated_email}")
         if st.button("Sign out", width="stretch"):
-            st.session_state.authenticated_user_id = None
-            st.session_state.authenticated_email = None
+            # Remove resume text, evaluations, and widget state before ending the account session.
+            for state_key in list(st.session_state.keys()):
+                del st.session_state[state_key]
             st.rerun()
 
     # Database Quick Stats (live placeholder refreshed after page actions)
