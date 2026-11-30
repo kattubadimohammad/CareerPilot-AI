@@ -39,3 +39,43 @@ def test_evaluate_answer_deterministic_star():
     assert evaluation["star_analysis"]["action"] is True
     assert evaluation["star_analysis"]["result"] is True
     assert evaluation["is_ai_generated"] is False
+
+
+def test_explicit_star_headings_are_detected():
+    answer = (
+        "Situation: A service needed to handle unpredictable traffic. "
+        "Task: My goal was to protect availability. "
+        "Action: I designed caching, a queue, rate limits, and load shedding. "
+        "Result: The design was validated with load tests and monitored for latency."
+    )
+    result = InterviewCoach.evaluate_answer_deterministic(
+        "Describe a time you designed a service.", answer, "Backend Engineer"
+    )
+    assert all(result["star_analysis"].values())
+
+
+def test_hypothetical_design_is_not_penalized_for_missing_past_experience():
+    answer = (
+        "I would use a load balancer and pre-warmed capacity because autoscaling "
+        "takes time. Redis would cache frequent reads, while a message queue would "
+        "buffer background writes. I would apply rate limits and graceful load "
+        "shedding, then validate p95 and p99 latency with staged load tests."
+    )
+    result = InterviewCoach.evaluate_answer_deterministic(
+        "How would you design an API for sudden traffic spikes?", answer, "Backend Engineer"
+    )
+    assert result["completeness_score"] >= 75
+
+
+def test_experience_feedback_does_not_suggest_fabricated_metrics():
+    answer = (
+        "I have not personally handled a major production outage. If I encountered "
+        "one, I would inspect alerts, logs, traces, and recent deployments, isolate "
+        "the failing dependency, communicate impact, and coordinate a rollback. "
+        "After recovery, I would document the cause and add regression tests."
+    )
+    result = InterviewCoach.evaluate_answer_deterministic(
+        "Describe a major production outage you investigated.", answer, "Backend Engineer"
+    )
+    assert any("hypothetical" in item.lower() for item in result["feedback"])
+    assert not any("30%" in item or "zero downtime" in item.lower() for item in result["feedback"])
