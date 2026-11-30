@@ -808,7 +808,7 @@ def test_audit_ai_summary_and_tips_does_not_treat_with_tool_as_employer():
     assert "summary:unverified_employer" in blocked
 
 def test_ats_keywords_exclude_explicit_company_and_location_metadata():
-    job_text = """Title: Senior Backend Engineer
+    job_text = """Title: Senior Backend Cloud Engineer
 Company: Horizon Cloud Innovations
 Location: San Francisco
 About Horizon Cloud Innovations:
