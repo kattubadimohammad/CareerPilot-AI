@@ -1189,12 +1189,27 @@ elif nav_selection == "🗺️ Career Roadmap":
 
     if st.button("🚀 Generate Career Roadmap", type="primary", width="stretch"):
         with st.spinner("Analyzing skill gaps and building milestone phases..."):
-            roadmap = roadmap_gen.generate_roadmap(
-                current_skills=current_skills,
-                target_role=target_role,
-                timeline_months=timeline_months,
-                candidate_context=candidate_context,
-            )
+            try:
+                roadmap = roadmap_gen.generate_roadmap(
+                    current_skills=current_skills,
+                    target_role=target_role,
+                    timeline_months=timeline_months,
+                    candidate_context=candidate_context,
+                )
+            except Exception as exc:
+                # Keep roadmap generation available if the optional AI path fails.
+                # Do not expose exception text because provider errors can contain sensitive data.
+                st.warning(
+                    "AI roadmap generation encountered an unexpected error. "
+                    "A deterministic roadmap is being generated instead."
+                )
+                st.caption(f"Safe diagnostic: {type(exc).__name__}")
+                roadmap = CareerRoadmapGenerator(None).generate_roadmap(
+                    current_skills=current_skills,
+                    target_role=target_role,
+                    timeline_months=timeline_months,
+                    candidate_context=candidate_context,
+                )
             roadmap["candidate_profile"] = {
                 "name": candidate_name,
                 "source": "custom" if selected_key == CUSTOM_KEY else ("demo" if selected_key == DEMO_KEY else "saved_resume"),
