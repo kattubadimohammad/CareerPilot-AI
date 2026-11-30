@@ -18,8 +18,12 @@ CareerPilot AI is packaged for zero-dependency local execution, Docker container
    ```toml
    GEMINI_API_KEY = "your-key"
    ```
+   > The app accepts common Gemini secret names, including `GEMINI_API_KEY`, `gemini_api_key`, `GOOGLE_API_KEY`, or `[gemini] api_key`.
 4. Click **Save**.
 5. In the app sidebar, click **Sync Secrets** or **Test API** to verify connectivity.
+
+### Gemini model availability
+The application uses model discovery through the Google GenAI SDK. Available models depend on the Google AI Studio project and account; verify the selected model in the app rather than assuming a model is available on every account.
 
 ### Storage limitation
 Streamlit Community Cloud uses ephemeral container storage. Records in `data/careerpilot.db` may be lost when the container restarts or is rebuilt. A configured file path alone does not make storage durable. This release still uses SQLite; it does not yet implement a remote PostgreSQL or hosted SQLite adapter.
