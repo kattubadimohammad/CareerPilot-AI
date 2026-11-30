@@ -590,15 +590,18 @@ elif nav_selection == "📄 Resume Intelligence":
     file_bytes = None
     filename = ""
 
+    is_demo_input = False
     if uploaded_file is not None:
         filename = uploaded_file.name
         file_bytes = uploaded_file.getvalue()
     elif load_demo_pdf:
         file_bytes = load_sample_file("sample_resume.pdf")
         filename = "sample_resume.pdf"
+        is_demo_input = True
     elif load_demo_docx:
         file_bytes = load_sample_file("sample_resume.docx")
         filename = "sample_resume.docx"
+        is_demo_input = True
 
     # Handle Upload & Analysis Workflow
     if uploaded_file is not None and len(file_bytes) == 0:
@@ -641,7 +644,7 @@ elif nav_selection == "📄 Resume Intelligence":
                     st.session_state.active_resume_data = analysis_result
                     st.session_state.active_resume_text = raw_text
                     st.session_state.active_resume_id = res_id
-                    st.session_state.active_resume_is_demo = filename in {"sample_resume.pdf", "sample_resume.docx"}
+                    st.session_state.active_resume_is_demo = is_demo_input
                     st.session_state.last_analyzed_file_sig = file_sig
 
                     status_box.write("✨ Step 4/4: Finalizing resume score and intelligence...")
@@ -660,7 +663,7 @@ elif nav_selection == "📄 Resume Intelligence":
         data = st.session_state.active_resume_data
         st.divider()
 
-        if st.session_state.get("active_resume_is_demo") or filename in {"sample_resume.pdf", "sample_resume.docx"}:
+        if st.session_state.get("active_resume_is_demo"):
             st.warning("Synthetic demonstration data — Alex Morgan is fictional. This sample is for testing only; its contact details, employers and achievements are not real candidate evidence.")
 
         # Engine Badge
@@ -1077,6 +1080,8 @@ elif nav_selection == "🎤 Interview Coach":
             st.session_state.pop("saved_interview_fingerprint", None)
             st.session_state.pop("saved_interview_session_id", None)
             st.session_state.pop("saved_interview_score", None)
+            for answer_index in range(5):
+                st.session_state.pop(f"ans_{answer_index}", None)
 
     if "current_interview_questions" in st.session_state:
         questions = st.session_state.current_interview_questions
@@ -1180,7 +1185,7 @@ elif nav_selection == "🎤 Interview Coach":
                 type="primary",
                 disabled=already_saved,
             ):
-                scores = [evals[str(idx)].get("overall_score", 0) for idx in range(total_questions)]
+                scores = [evals.get(str(idx), evals.get(idx, {})).get("overall_score", 0) for idx in range(total_questions)]
                 avg_score = round(sum(scores) / total_questions, 1)
                 sess_id = db.save_interview_session(
                     user_id=visitor_id,
@@ -1204,7 +1209,7 @@ elif nav_selection == "🎤 Interview Coach":
 # ==============================================================================
 elif nav_selection == "🗺️ Career Roadmap":
     st.header("🗺️ Career Roadmap & Velocity Planner")
-    st.caption("Identify skill gaps, prioritize learning objectives (P0/P1/P2), and chart actionable milestones toward your target role.")
+    st.caption("Choose a target role, compare it with the selected candidate's resume evidence, and build prioritized learning milestones.")
 
     col_target, col_months = st.columns([3, 1])
     with col_target:
@@ -1338,7 +1343,8 @@ elif nav_selection == "🗺️ Career Roadmap":
             candidate_context = " ".join(part for part in [str(res_data.get("summary", "")).strip(), *experience_context_parts] if part)
             resume_id_for_roadmap = _persisted_resume_id(st.session_state.active_resume_id)
             profile_badge = f"ID #{resume_id_for_roadmap}" if resume_id_for_roadmap is not None else "Demo Profile"
-            st.success(f"**Loaded Profile:** {candidate_name} ({profile_badge})")
+            st.success(f"**Candidate profile:** {candidate_name} ({profile_badge})")
+            st.caption(f"**Target role:** {target_role}")
             if st.session_state.get("active_resume_is_demo"):
                 st.warning("Synthetic demonstration profile — Alex Morgan is fictional. Its skills and experience are sample data, not a real candidate record.")
             if current_skills:
