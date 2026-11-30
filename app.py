@@ -493,6 +493,8 @@ if nav_selection == "📊 Executive Dashboard":
             st.write(f"- **Verified Skills:** {len(res_data.get('skills', []))} skills")
             st.write(f"- **Resume Score:** {res_data.get('score', 0)} / 100")
             st.write(f"- **Engine:** {'Gemini AI' if res_data.get('is_ai_generated') else 'Deterministic'}")
+            if st.session_state.get("active_resume_is_demo"):
+                st.warning("Synthetic demonstration data — Alex Morgan is fictional. Do not treat this profile or its achievements as real candidate evidence.")
         else:
             st.warning("No active resume loaded in this session.")
             if st.button("🚀 Load Sample Resume Now", type="primary", width="stretch"):
@@ -512,7 +514,7 @@ if nav_selection == "📊 Executive Dashboard":
                     st.session_state.active_resume_data = parsed
                     st.session_state.active_resume_text = text
                     st.session_state.active_resume_id = res_id
-                    st.session_state.active_resume_is_demo = False
+                    st.session_state.active_resume_is_demo = True
                     st.session_state.last_analyzed_file_sig = "sample_resume.pdf"
                     st.success("Loaded demonstration resume into active session!")
                     st.rerun()
@@ -588,15 +590,18 @@ elif nav_selection == "📄 Resume Intelligence":
     file_bytes = None
     filename = ""
 
+    is_demo_input = False
     if uploaded_file is not None:
         filename = uploaded_file.name
         file_bytes = uploaded_file.getvalue()
     elif load_demo_pdf:
         file_bytes = load_sample_file("sample_resume.pdf")
         filename = "sample_resume.pdf"
+        is_demo_input = True
     elif load_demo_docx:
         file_bytes = load_sample_file("sample_resume.docx")
         filename = "sample_resume.docx"
+        is_demo_input = True
 
     # Handle Upload & Analysis Workflow
     if uploaded_file is not None and len(file_bytes) == 0:
@@ -639,7 +644,7 @@ elif nav_selection == "📄 Resume Intelligence":
                     st.session_state.active_resume_data = analysis_result
                     st.session_state.active_resume_text = raw_text
                     st.session_state.active_resume_id = res_id
-                    st.session_state.active_resume_is_demo = False
+                    st.session_state.active_resume_is_demo = is_demo_input
                     st.session_state.last_analyzed_file_sig = file_sig
 
                     status_box.write("✨ Step 4/4: Finalizing resume score and intelligence...")
@@ -657,6 +662,9 @@ elif nav_selection == "📄 Resume Intelligence":
     if st.session_state.active_resume_data:
         data = st.session_state.active_resume_data
         st.divider()
+
+        if st.session_state.get("active_resume_is_demo"):
+            st.warning("Synthetic demonstration data — Alex Morgan is fictional. This sample is for testing only; its contact details, employers and achievements are not real candidate evidence.")
 
         # Engine Badge
         if data.get("is_ai_generated"):
@@ -781,6 +789,9 @@ elif nav_selection == "🎯 Job Matcher & ATS":
             format_func=lambda x: options[x],
             index=default_index,
         )
+        selected_resume_option = next((r for r in resumes_list if r["id"] == selected_resume_id), None)
+        if selected_resume_option and str(selected_resume_option.get("filename", "")).startswith("sample_resume."):
+            st.warning("Synthetic demonstration data — this sample candidate and all associated achievements are fictional.")
     else:
         st.warning("No saved resume found yet. Upload yours in Resume Intelligence or start instantly below:")
         if st.button("🚀 Load Demo Profile & Sample JD", type="secondary", width="stretch", key="job_matcher_instant_demo_btn"):
@@ -800,7 +811,7 @@ elif nav_selection == "🎯 Job Matcher & ATS":
                 st.session_state.active_resume_data = parsed
                 st.session_state.active_resume_text = text
                 st.session_state.active_resume_id = res_id
-                st.session_state.active_resume_is_demo = False
+                st.session_state.active_resume_is_demo = True
                 st.session_state.last_analyzed_file_sig = "sample_resume.pdf"
                 sample_jd = load_sample_text("sample_job.txt")
                 st.session_state.cached_jd_text = sample_jd
@@ -957,6 +968,7 @@ elif nav_selection == "🎯 Job Matcher & ATS":
 
         # High-Frequency ATS Keywords
         st.markdown("#### 🔍 High-Frequency Job Posting Keywords")
+        st.caption("Company names and location labels are excluded where identifiable. Frequency-ranked terms are prompts for review, not a substitute for reading the full job description.")
         kw_pills = " ".join([f"<span class='skill-pill pill-neutral'>{html.escape(str(kw))}</span>" for kw in m.get("top_keywords", [])])
         st.markdown(kw_pills, unsafe_allow_html=True)
 
@@ -978,7 +990,7 @@ elif nav_selection == "🎯 Job Matcher & ATS":
             else:
                 st.success(f"🛡️ **Truth-Shield Verification:** Approved {approved} grounded rewrite(s) · 0 fabricated claims detected.")
         else:
-            st.caption("🛡️ **Truth-Shield Verification:** Active — All ATS scoring and recommendations are strictly grounded in resume evidence.")
+            st.info("🛡️ **Truth-Shield Verification:** AI rewrite verification was not run for this result. Deterministic scoring uses extracted resume evidence; review recommendations before using them.")
 
         if m.get("fit_summary"):
             st.info(f"**Evidence-Verified Fit Summary:** {m['fit_summary']}")
@@ -1063,11 +1075,14 @@ elif nav_selection == "🎤 Interview Coach":
             st.session_state.current_interview_questions = questions
             st.session_state.current_interview_answers = {}
             st.session_state.current_interview_evaluations = {}
+            st.session_state.current_interview_evaluated_answers = {}
             # A newly generated interview is a new saveable session, even if
             # the provider happens to return identical questions.
             st.session_state.pop("saved_interview_fingerprint", None)
             st.session_state.pop("saved_interview_session_id", None)
             st.session_state.pop("saved_interview_score", None)
+            for answer_index in range(5):
+                st.session_state.pop(f"ans_{answer_index}", None)
 
     if "current_interview_questions" in st.session_state:
         questions = st.session_state.current_interview_questions
@@ -1098,6 +1113,7 @@ elif nav_selection == "🎤 Interview Coach":
                 with st.spinner("Evaluating your answer against professional interview rubric..."):
                     evaluation = coach.evaluate_answer(q.get("question"), user_ans, role=target_role)
                     st.session_state.current_interview_evaluations[idx] = evaluation
+                    st.session_state.current_interview_evaluated_answers[idx] = user_ans
 
             # Display evaluation for this question if available
             if idx in st.session_state.get("current_interview_evaluations", {}):
@@ -1116,6 +1132,7 @@ elif nav_selection == "🎤 Interview Coach":
 
                 # STAR analysis
                 star = ev.get("star_analysis", {})
+                st.caption("STAR indicators show whether each element was detected; the completeness score separately evaluates how clearly and sufficiently the answer develops those elements.")
                 st.markdown(
                     f"**STAR Elements Detected:** "
                     f"{'✅' if star.get('situation') else '❌'} Situation | "
@@ -1134,14 +1151,27 @@ elif nav_selection == "🎤 Interview Coach":
 
             st.divider()
 
-        # Save session once per evaluated interview snapshot. The fingerprint also
-        # changes when answers/evaluations or generated questions change.
-        if st.session_state.get("current_interview_evaluations"):
-            evals = st.session_state.current_interview_evaluations
-            answer_snapshot = {
-                str(idx): st.session_state.get(f"ans_{idx}", "")
-                for idx in range(len(questions))
-            }
+        # Save only a fully answered and evaluated interview snapshot.
+        evals = st.session_state.get("current_interview_evaluations", {})
+        answer_snapshot = {
+            str(idx): st.session_state.get(f"ans_{idx}", "")
+            for idx in range(len(questions))
+        }
+        evaluated_answers = st.session_state.get("current_interview_evaluated_answers", {})
+        completed = InterviewCoach.is_interview_complete(questions, answer_snapshot, evals, evaluated_answers)
+        evaluated_count = sum(
+            1 for idx in range(len(questions))
+            if (str(idx) in evals or idx in evals)
+            and answer_snapshot.get(str(idx), "").strip()
+            and evaluated_answers.get(str(idx), evaluated_answers.get(idx, "")).strip()
+                == answer_snapshot.get(str(idx), "").strip()
+        )
+        total_questions = len(questions)
+        st.caption(f"Interview progress: {evaluated_count}/{total_questions} answers evaluated.")
+        if evals and not completed:
+            st.info("This is a partial interview. Answer and evaluate every question before saving it as completed.")
+
+        if completed:
             snapshot = {
                 "role": target_role,
                 "questions": questions,
@@ -1151,22 +1181,19 @@ elif nav_selection == "🎤 Interview Coach":
             snapshot_fingerprint = hashlib.sha256(
                 json.dumps(snapshot, sort_keys=True, default=str).encode("utf-8")
             ).hexdigest()
-            saved_fingerprint = st.session_state.get("saved_interview_fingerprint")
-            already_saved = saved_fingerprint == snapshot_fingerprint
-
+            already_saved = st.session_state.get("saved_interview_fingerprint") == snapshot_fingerprint
             if already_saved:
                 st.success(
-                    f"Interview session already saved (ID #{st.session_state.saved_interview_session_id}) "
+                    f"Completed interview already saved (ID #{st.session_state.saved_interview_session_id}) "
                     f"with overall score of {st.session_state.saved_interview_score}%."
                 )
-
             if st.button(
                 "💾 Save Completed Interview Session to Database",
                 type="primary",
                 disabled=already_saved,
             ):
-                scores = [e.get("overall_score", 0) for e in evals.values()]
-                avg_score = round(sum(scores) / len(scores), 1) if scores else 0.0
+                scores = [evals.get(str(idx), evals.get(idx, {})).get("overall_score", 0) for idx in range(total_questions)]
+                avg_score = round(sum(scores) / total_questions, 1)
                 sess_id = db.save_interview_session(
                     user_id=visitor_id,
                     resume_id=_persisted_resume_id(st.session_state.active_resume_id),
@@ -1181,7 +1208,7 @@ elif nav_selection == "🎤 Interview Coach":
                 st.session_state.saved_interview_fingerprint = snapshot_fingerprint
                 st.session_state.saved_interview_session_id = sess_id
                 st.session_state.saved_interview_score = avg_score
-                st.success(f"Interview session saved successfully (ID #{sess_id}) with overall score of {avg_score}%!")
+                st.success(f"Completed interview saved successfully (ID #{sess_id}) with overall score of {avg_score}%!")
 
 
 # ==============================================================================
@@ -1189,7 +1216,7 @@ elif nav_selection == "🎤 Interview Coach":
 # ==============================================================================
 elif nav_selection == "🗺️ Career Roadmap":
     st.header("🗺️ Career Roadmap & Velocity Planner")
-    st.caption("Identify skill gaps, prioritize learning objectives (P0/P1/P2), and chart actionable milestones toward your target role.")
+    st.caption("Choose a target role, compare it with the selected candidate's resume evidence, and build prioritized learning milestones.")
 
     col_target, col_months = st.columns([3, 1])
     with col_target:
@@ -1309,17 +1336,26 @@ elif nav_selection == "🗺️ Career Roadmap":
             chosen = db.get_resume(visitor_id, selected_key)
             if chosen:
                 st.session_state.active_resume_id = selected_key
-                st.session_state.active_resume_is_demo = False
+                st.session_state.active_resume_is_demo = chosen.get("filename") in {"sample_resume.pdf", "sample_resume.docx"}
                 st.session_state.active_resume_data = chosen.get("parsed_data", {})
                 st.session_state.active_resume_text = chosen.get("raw_text", "")
 
         if st.session_state.active_resume_data:
             res_data = st.session_state.active_resume_data
             candidate_name = res_data.get("candidate_name") or "Candidate"
+            experience_items = res_data.get("experience", [])
+            current_role_label = next((str(item.get("role", "")).strip() for item in experience_items if isinstance(item, dict) and item.get("role")), "Not extracted")
+            st.caption(f"**Current role extracted from resume:** {current_role_label}")
             current_skills = res_data.get("skills", [])
+            # Build context only from facts extracted from the selected resume.
+            experience_context_parts = [str(item.get("highlights", "")).strip() for item in experience_items if isinstance(item, dict) and item.get("highlights")]
+            candidate_context = " ".join(part for part in [str(res_data.get("summary", "")).strip(), *experience_context_parts] if part)
             resume_id_for_roadmap = _persisted_resume_id(st.session_state.active_resume_id)
             profile_badge = f"ID #{resume_id_for_roadmap}" if resume_id_for_roadmap is not None else "Demo Profile"
             st.success(f"**Loaded Profile:** {candidate_name} ({profile_badge})")
+            st.caption(f"**Target role:** {target_role}")
+            if st.session_state.get("active_resume_is_demo"):
+                st.warning("Synthetic demonstration profile — Alex Morgan is fictional. Its skills and experience are sample data, not a real candidate record.")
             if current_skills:
                 st.write(f"**Verified Proven Skills ({len(current_skills)}):**")
                 pills = " ".join([f"<span class='skill-pill pill-matched'>{html.escape(str(s))}</span>" for s in current_skills])

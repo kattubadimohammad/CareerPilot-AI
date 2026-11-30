@@ -648,7 +648,7 @@ def test_truth_shield_blocks_fabricated_sla_numbers_and_preserves_qualitative_pl
     res = matcher.match_resume_to_job(
         resume_text=qualitative_resume,
         resume_skills=["Python", "Microservices", "PostgreSQL"],
-        job_text="Title: Senior Backend Engineer\nRequires Python, Microservices, PostgreSQL.",
+        job_text="Title: Senior Backend Cloud Engineer\nRequires Python, Microservices, PostgreSQL.",
     )
 
     # Fabricated precise numbers & SLA terms must NOT appear in any returned output field
@@ -806,3 +806,41 @@ def test_audit_ai_summary_and_tips_does_not_treat_with_tool_as_employer():
     )
     assert summary == ""
     assert "summary:unverified_employer" in blocked
+
+def test_ats_keywords_exclude_explicit_company_and_location_metadata():
+    job_text = """Title: Senior Backend Cloud Engineer
+Company: Horizon Cloud Innovations
+Location: San Francisco
+About Horizon Cloud Innovations:
+We are hiring a Senior Backend Engineer to build Python services.
+Required: Python, PostgreSQL, Docker, Kubernetes and AWS.
+The engineer will maintain Python APIs and PostgreSQL systems.
+"""
+    keywords = dict(JobMatcher.extract_ats_keywords(job_text, top_n=30))
+
+    assert "horizon" not in keywords
+    assert "innovations" not in keywords
+    assert "san" not in keywords
+    assert "francisco" not in keywords
+    assert "python" in keywords
+    assert "postgresql" in keywords
+    assert "cloud" in keywords
+
+def test_ats_keywords_keep_real_body_terms_that_overlap_employer_name():
+    job_text = """Title: Senior Backend Engineer
+Company: Horizon Cloud Innovations
+Location: San Francisco
+About Horizon Cloud Innovations:
+Build and operate cloud infrastructure for distributed backend services.
+Required: Python, PostgreSQL, Docker and Kubernetes.
+"""
+    keywords = dict(JobMatcher.extract_ats_keywords(job_text, top_n=30))
+
+    # Employer/location metadata must not leak into ATS ranking.
+    assert "horizon" not in keywords
+    assert "innovations" not in keywords
+    assert "san" not in keywords
+    assert "francisco" not in keywords
+
+    # "Cloud" is a genuine body requirement despite also appearing in the employer name.
+    assert "cloud" in keywords

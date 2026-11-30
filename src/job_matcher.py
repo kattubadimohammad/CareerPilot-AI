@@ -90,11 +90,25 @@ class JobMatcher:
             "equal", "status", "position", "environment", "support", "help", "across", "other",
         }
         short_allowlist = {"po", "bi", "ai", "ml", "hr", "ui", "ux", "qa"}
-        words = re.findall(r"\b[a-zA-Z]{2,25}\b", (job_text or "").lower())
+        title_terms = set()
+        for line in (job_text or "").splitlines():
+            title_match = re.match(r"^\s*(?:title|job\s*title|position)\s*:\s*(.+)$", line, re.I)
+            if title_match:
+                title_terms.update(re.findall(r"\b[a-zA-Z]{3,25}\b", title_match.group(1).lower()))
+        # Exclude metadata lines themselves, but do not globally blacklist their
+        # words: an employer name may share genuine technical terms (for example,
+        # "Cloud" in "Horizon Cloud Innovations" and "cloud infrastructure").
         counts: Dict[str, int] = {}
-        for word in words:
-            if word not in stop_words and (len(word) >= 3 or word in short_allowlist):
-                counts[word] = counts.get(word, 0) + 1
+        for line in (job_text or "").splitlines():
+            if re.match(r"^\s*(?:company|employer|location)\s*:", line, re.I):
+                continue
+            if re.match(r"^\s*about\s+.+?\s*:\s*$", line, re.I):
+                continue
+            for word in re.findall(r"\b[a-zA-Z]{2,25}\b", line.lower()):
+                if word in stop_words:
+                    continue
+                if len(word) >= 3 or word in short_allowlist:
+                    counts[word] = counts.get(word, 0) + 1
         ranked = sorted(counts.items(), key=lambda item: (-item[1], item[0]))
         return ranked[:max(0, top_n)]
 

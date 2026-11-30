@@ -79,3 +79,16 @@ def test_experience_feedback_does_not_suggest_fabricated_metrics():
     )
     assert any("hypothetical" in item.lower() for item in result["feedback"])
     assert not any("30%" in item or "zero downtime" in item.lower() for item in result["feedback"])
+
+def test_interview_completion_requires_every_answer_and_evaluation():
+    questions = [{"question": "Q1"}, {"question": "Q2"}]
+    answers = {"0": "A complete answer", "1": "Second answer"}
+    evaluations = {"0": {"overall_score": 80}, "1": {"overall_score": 90}}
+
+    assert InterviewCoach.is_interview_complete(questions, answers, evaluations)
+    assert not InterviewCoach.is_interview_complete(questions, {"0": "A complete answer"}, evaluations)
+    assert not InterviewCoach.is_interview_complete(questions, answers, {"0": evaluations["0"]})
+    assert not InterviewCoach.is_interview_complete(questions, {"0": " ", "1": "Second answer"}, evaluations)
+    assert not InterviewCoach.is_interview_complete([], {}, {})
+    assert not InterviewCoach.is_interview_complete(questions, answers, evaluations, {"0": "A complete answer", "1": "Old answer"})
+    assert not InterviewCoach.is_interview_complete(questions, answers, {"0": {"overall_score": 101}, "1": evaluations["1"]})
