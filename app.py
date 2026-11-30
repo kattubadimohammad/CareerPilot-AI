@@ -1161,7 +1161,10 @@ elif nav_selection == "🎤 Interview Coach":
         completed = InterviewCoach.is_interview_complete(questions, answer_snapshot, evals, evaluated_answers)
         evaluated_count = sum(
             1 for idx in range(len(questions))
-            if (str(idx) in evals or idx in evals) and answer_snapshot.get(str(idx), "").strip()
+            if (str(idx) in evals or idx in evals)
+            and answer_snapshot.get(str(idx), "").strip()
+            and evaluated_answers.get(str(idx), evaluated_answers.get(idx, "")).strip()
+                == answer_snapshot.get(str(idx), "").strip()
         )
         total_questions = len(questions)
         st.caption(f"Interview progress: {evaluated_count}/{total_questions} answers evaluated.")
