@@ -1080,28 +1080,6 @@ elif nav_selection == "🗺️ Career Roadmap":
     DEMO_KEY = "demo_profile"
     resume_options[DEMO_KEY] = "🚀 Demonstration Profile (Alex Morgan — Cloud & Data Engineer)"
 
-    option_keys = list(resume_options.keys())
-
-    # Determine default selection index
-    default_idx = 0
-    persisted_active_id = _persisted_resume_id(st.session_state.active_resume_id)
-    if persisted_active_id in option_keys:
-        default_idx = option_keys.index(persisted_active_id)
-    elif st.session_state.get("active_resume_is_demo") and DEMO_KEY in option_keys:
-        default_idx = option_keys.index(DEMO_KEY)
-    elif saved_resumes:
-        default_idx = 0
-    elif DEMO_KEY in option_keys:
-        default_idx = option_keys.index(DEMO_KEY)
-
-    selected_key = st.selectbox(
-        "Select Candidate Profile to Personalize Roadmap",
-        options=option_keys,
-        index=default_idx,
-        format_func=lambda x: resume_options[x],
-        key="roadmap_profile_selector",
-    )
-
     CUSTOM_KEY = "custom_profile"
     resume_options[CUSTOM_KEY] = "✍️ Custom Candidate Profile (Manual Entry)"
     option_keys = list(resume_options.keys())
