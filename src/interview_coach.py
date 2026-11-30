@@ -189,6 +189,12 @@ class InterviewCoach:
                 return False
             if not isinstance(evaluation, dict) or evaluation.get("overall_score") is None:
                 return False
+            try:
+                score = float(evaluation["overall_score"])
+            except (TypeError, ValueError):
+                return False
+            if not 0 <= score <= 100:
+                return False
         return True
 
     def __init__(self, gemini_service: Optional[GeminiService] = None):
