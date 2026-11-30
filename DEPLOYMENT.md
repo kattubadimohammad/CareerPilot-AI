@@ -84,6 +84,26 @@ A backup is not proven recoverable until a restore has been tested in a separate
 * [ ] Email verification, account recovery, and IP-aware abuse controls.
 * [ ] Production security assessment.
 
+## 8. PostgreSQL foundation (SEC-06)
+
+SEC-06 introduces an opt-in PostgreSQL connection configuration and a versioned
+initial schema migration. It requires CAREERPILOT_DATABASE_URL and enforces TLS
+by default (sslmode=require); weak SSL modes are rejected. The migration creates
+the account, login-attempt, resume, job-match, interview-session, and career
+roadmap tables, with explicit user ownership fields and indexes.
+
+Apply migrations only against a dedicated PostgreSQL database after taking a
+backup. The migration runner is available through
+`src.postgres_storage.apply_postgres_migrations`. Install dependencies from
+requirements.txt before using it.
+
+**Important scope boundary:** the Streamlit app still uses the SQLite
+Database class. SEC-06 does not yet switch application reads/writes to
+PostgreSQL, copy existing SQLite records, or make PostgreSQL a production-ready
+authentication store. Do not configure authentication or deploy this foundation
+until the PostgreSQL repository adapter, data migration, integration tests,
+backup/restore, and operational controls are complete.
+
 ## 5. Optional account authentication (SEC-01)
 
 Authentication remains disabled by default. It can be enabled using `CAREERPILOT_AUTH_ENABLED=true` or `AUTH_ENABLED=true` in Streamlit secrets.
