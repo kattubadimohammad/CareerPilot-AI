@@ -648,7 +648,7 @@ def test_truth_shield_blocks_fabricated_sla_numbers_and_preserves_qualitative_pl
     res = matcher.match_resume_to_job(
         resume_text=qualitative_resume,
         resume_skills=["Python", "Microservices", "PostgreSQL"],
-        job_text="Title: Senior Backend Engineer\nRequires Python, Microservices, PostgreSQL.",
+        job_text="Title: Senior Backend Cloud Engineer\nRequires Python, Microservices, PostgreSQL.",
     )
 
     # Fabricated precise numbers & SLA terms must NOT appear in any returned output field
