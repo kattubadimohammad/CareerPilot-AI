@@ -824,3 +824,4 @@ The engineer will maintain Python APIs and PostgreSQL systems.
     assert "francisco" not in keywords
     assert "python" in keywords
     assert "postgresql" in keywords
+    assert "cloud" in keywords
