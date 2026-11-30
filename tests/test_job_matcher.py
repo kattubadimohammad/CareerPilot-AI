@@ -806,3 +806,21 @@ def test_audit_ai_summary_and_tips_does_not_treat_with_tool_as_employer():
     )
     assert summary == ""
     assert "summary:unverified_employer" in blocked
+
+def test_ats_keywords_exclude_explicit_company_and_location_metadata():
+    job_text = """Title: Senior Backend Engineer
+Company: Horizon Cloud Innovations
+Location: San Francisco
+About Horizon Cloud Innovations:
+We are hiring a Senior Backend Engineer to build Python services.
+Required: Python, PostgreSQL, Docker, Kubernetes and AWS.
+The engineer will maintain Python APIs and PostgreSQL systems.
+"""
+    keywords = dict(JobMatcher.extract_ats_keywords(job_text, top_n=30))
+
+    assert "horizon" not in keywords
+    assert "innovations" not in keywords
+    assert "san" not in keywords
+    assert "francisco" not in keywords
+    assert "python" in keywords
+    assert "postgresql" in keywords
