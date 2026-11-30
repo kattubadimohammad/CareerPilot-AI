@@ -11,9 +11,7 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
-from src.database import Database
-from src.postgres_database import PostgresDatabase
-from src.postgres_storage import PostgresConfig
+from src.database_factory import create_database
 from src.storage_config import authentication_storage_readiness
 from src.auth import AuthService
 from src.document_parser import DocumentParser, DocumentValidationError
@@ -59,12 +57,8 @@ _DB_PATH = os.environ.get("CAREERPILOT_DB_PATH", "").strip()
 # Initialize Shared Services in Session State. PostgreSQL is opt-in; SQLite remains default.
 @st.cache_resource
 def get_database(storage_backend: str, db_path: str, database_url: str):
-    if storage_backend == "sqlite":
-        return Database(Path(db_path) if db_path else (DATA_DIR / "careerpilot.db"))
-    if storage_backend == "postgresql":
-        config = PostgresConfig.from_env({"CAREERPILOT_DATABASE_URL": database_url})
-        return PostgresDatabase(config=config)
-    raise ValueError("CAREERPILOT_STORAGE_BACKEND must be 'sqlite' or 'postgresql'.")
+    sqlite_path = db_path or str(DATA_DIR / "careerpilot.db")
+    return create_database(storage_backend, sqlite_path, database_url)
 
 
 try:
