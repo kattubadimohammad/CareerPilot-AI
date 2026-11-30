@@ -103,6 +103,8 @@ if AUTH_ENABLED:
         st.stop()
 
     visitor_id = st.session_state.authenticated_user_id
+    # Keep the authenticated owner ID explicit in session state for all scoped operations.
+    st.session_state.visitor_id = visitor_id
 else:
     # Backward-compatible guest mode: isolated to this Streamlit browser session.
     if "visitor_id" not in st.session_state:
