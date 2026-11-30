@@ -251,3 +251,21 @@ SQLite-to-PostgreSQL data migration, backup/restore, or the live Streamlit
 application against a hosted database. Those remain staging gates. SQLite
 remains the default backend, and no deployment or authentication enablement
 is included.
+
+## 13. Real SQLite-to-PostgreSQL migration integration (SEC-11)
+
+SEC-11 extends the disposable PostgreSQL 16 CI service to exercise the actual
+SQLite-to-PostgreSQL copy utility, not only its validation helpers. The test
+creates a temporary SQLite database using the application's current schema,
+adds a synthetic account and related resume, job match, interview session, and
+career roadmap, then migrates that fixture into the isolated PostgreSQL test
+database. It verifies preserved IDs, account credentials hash, ownership,
+JSONB payloads, dashboard aggregates, source integrity, row counts, and the
+one-time completion marker (including refusal to repeat the migration).
+
+This is automated migration-path coverage using synthetic test records. It is
+not a staging migration of user data, does not validate a hosted database
+provider or its network/TLS settings, and does not exercise backup/restore or
+the deployed Streamlit app. Production or staging data must not be used in CI.
+SQLite remains the default backend; no data has been migrated and no deployment
+or authentication enablement is included.
