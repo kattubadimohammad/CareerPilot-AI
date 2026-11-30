@@ -228,3 +228,26 @@ SEC-09 does not connect to a live PostgreSQL service in CI, perform a live
 migration, enable authentication, or deploy the application. The current
 PostgreSQL adapter tests use fake connections; live PostgreSQL integration and
 staging validation remain required.
+
+## 12. PostgreSQL integration validation (SEC-10)
+
+SEC-10 adds a real PostgreSQL 16 service to the GitHub Actions test matrix and
+adds `tests/test_postgres_integration.py`. When
+`CAREERPILOT_TEST_DATABASE_URL` is configured, these tests apply the versioned
+schema and exercise repository round trips, JSONB payloads, dashboard
+aggregations, user isolation, parent-resume ownership, login lockout storage,
+and transactional resume/child-record deletion. The migration runner is also
+checked for idempotency.
+
+The integration tests use a dedicated disposable database and truncate only
+the CareerPilot data tables before each test. Never point this variable at a
+production or user-data database. The CI workflow provisions an isolated
+PostgreSQL 16 service for each Python matrix job.
+
+**Scope boundary:** this validates the PostgreSQL schema and repository adapter
+against a real PostgreSQL engine in CI. It does not validate a production
+provider, TLS/network configuration, concurrent abuse-rate limiting, an actual
+SQLite-to-PostgreSQL data migration, backup/restore, or the live Streamlit
+application against a hosted database. Those remain staging gates. SQLite
+remains the default backend, and no deployment or authentication enablement
+is included.
