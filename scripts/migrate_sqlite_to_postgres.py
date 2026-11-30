@@ -11,6 +11,8 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
+from psycopg.rows import dict_row
+
 from src.postgres_storage import PostgresConfig
 
 TABLE_COLUMNS = {
@@ -136,7 +138,7 @@ def migrate_sqlite_to_postgres(sqlite_path: str | Path, config: PostgresConfig,
         source_path = str(Path(sqlite_path).expanduser().resolve())
         copied: dict[str, int] = {}
 
-        with connect(config.dsn) as target:
+        with connect(config.dsn, row_factory=dict_row) as target:
             with target.transaction():
                 target.execute("""
                     CREATE TABLE IF NOT EXISTS careerpilot_data_migrations (
@@ -172,7 +174,8 @@ def migrate_sqlite_to_postgres(sqlite_path: str | Path, config: PostgresConfig,
                         if not rows:
                             break
                         prepared = [_prepare_row(table, row) for row in rows]
-                        target.cursor().executemany(insert_sql, prepared)
+                        with target.cursor() as target_cursor:
+                            target_cursor.executemany(insert_sql, prepared)
                         copied[table] += len(prepared)
 
                     if copied[table] != expected_counts[table]:
