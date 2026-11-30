@@ -12,6 +12,7 @@ from src.database import Database
 
 _EMAIL_RE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 _PASSWORD_MIN_LENGTH = 12
+_PASSWORD_MAX_LENGTH = 128
 
 
 class AuthService:
@@ -31,8 +32,8 @@ class AuthService:
         normalized = self.normalize_email(email)
         if not _EMAIL_RE.fullmatch(normalized):
             return False, "Enter a valid email address."
-        if len(password or "") < _PASSWORD_MIN_LENGTH:
-            return False, f"Password must contain at least {_PASSWORD_MIN_LENGTH} characters."
+        if not isinstance(password, str) or not (_PASSWORD_MIN_LENGTH <= len(password) <= _PASSWORD_MAX_LENGTH):
+            return False, f"Password must contain between {_PASSWORD_MIN_LENGTH} and {_PASSWORD_MAX_LENGTH} characters."
         if password != confirm_password:
             return False, "Passwords do not match."
         password_hash = self.hasher.hash(password)
@@ -57,9 +58,13 @@ class AuthService:
             return None, f"Too many failed attempts. Try again in about {remaining} minute(s)."
 
         account = self.db.get_account_by_email(normalized)
+        # Bound attacker-controlled input before invoking the memory-hard hash verifier.
+        supplied_password = password if isinstance(password, str) else ""
+        if len(supplied_password) > _PASSWORD_MAX_LENGTH:
+            supplied_password = supplied_password[:_PASSWORD_MAX_LENGTH]
         stored_hash = account["password_hash"] if account else self._dummy_hash
         try:
-            valid = self.hasher.verify(stored_hash, password or "")
+            valid = self.hasher.verify(stored_hash, supplied_password)
         except (VerifyMismatchError, VerificationError, InvalidHashError):
             valid = False
 
