@@ -95,30 +95,17 @@ class JobMatcher:
             title_match = re.match(r"^\s*(?:title|job\s*title|position)\s*:\s*(.+)$", line, re.I)
             if title_match:
                 title_terms.update(re.findall(r"\b[a-zA-Z]{3,25}\b", title_match.group(1).lower()))
-        # Exclude explicit employer/location metadata from keyword ranking.
-        metadata_terms = set()
-        for line in (job_text or "").splitlines():
-            match = re.match(r"^\s*(?:company|employer|location)\s*:\s*(.+)$", line, re.I)
-            if match:
-                metadata_terms.update(re.findall(r"\b[a-zA-Z]{3,25}\b", match.group(1).lower()))
-        for line in (job_text or "").splitlines():
-            match = re.match(r"^\s*about\s+(.+?)\s*:\s*$", line, re.I)
-            if match:
-                metadata_terms.update(re.findall(r"\b[a-zA-Z]{3,25}\b", match.group(1).lower()))
-        # Count title terms even when they overlap with an employer name (for
-        # example, "Cloud" in both "Horizon Cloud" and "Cloud Engineer").
-        # Exclude metadata lines and suppress employer/location terms elsewhere.
+        # Exclude metadata lines themselves, but do not globally blacklist their
+        # words: an employer name may share genuine technical terms (for example,
+        # "Cloud" in "Horizon Cloud Innovations" and "cloud infrastructure").
         counts: Dict[str, int] = {}
         for line in (job_text or "").splitlines():
-            if re.match(r"^\s*(?:company|employer|location)\s*:", line, re.I):
+            if re.match(r"^\\s*(?:company|employer|location)\\s*:", line, re.I):
                 continue
-            if re.match(r"^\s*about\s+.+?\s*:\s*$", line, re.I):
+            if re.match(r"^\\s*about\\s+.+?\\s*:\\s*$", line, re.I):
                 continue
-            is_title_line = bool(re.match(r"^\s*(?:title|job\s*title|position)\s*:", line, re.I))
-            for word in re.findall(r"\b[a-zA-Z]{2,25}\b", line.lower()):
+            for word in re.findall(r"\\b[a-zA-Z]{2,25}\\b", line.lower()):
                 if word in stop_words:
-                    continue
-                if word in metadata_terms and not (is_title_line and word in title_terms):
                     continue
                 if len(word) >= 3 or word in short_allowlist:
                     counts[word] = counts.get(word, 0) + 1
