@@ -303,7 +303,7 @@ def test_interview_coach_after_demo_profile_saves_without_fk_error_apptest(tmp_p
     assert not at.exception
 
     success_texts = [s.value for s in at.success]
-    assert any("Interview session saved successfully" in msg for msg in success_texts)
+    assert any("Completed interview saved successfully" in msg for msg in success_texts)
 
     sidebar_md = " ".join(m.value for m in at.sidebar.markdown)
     assert "**Interview Runs:** 1" in sidebar_md
