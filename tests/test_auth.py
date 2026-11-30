@@ -114,7 +114,7 @@ def test_repeated_lockouts_escalate_and_cap_at_one_hour(tmp_path):
     assert row["locked_until"] == 6307.0
 
 
-def test_successful_login_after_lock_expiry_clears_escalation_history(tmp_path):
+def test_successful_login_after_lock_expiry_clears_escalation_history(tmp_path, monkeypatch):
     db = Database(tmp_path / "auth.db")
     auth = AuthService(db)
     auth.register("reset@example.com", "Correct-Horse-12!", "Correct-Horse-12!")
@@ -123,14 +123,8 @@ def test_successful_login_after_lock_expiry_clears_escalation_history(tmp_path):
     db.record_login_failure("reset@example.com", 906.0)
 
     # The second lock expires at 2706; a valid login then clears the streak.
-    import time
-    monkey_now = 2707.0
-    original_time = time.time
-    time.time = lambda: monkey_now
-    try:
-        account, _ = auth.authenticate("reset@example.com", "Correct-Horse-12!")
-    finally:
-        time.time = original_time
+    monkeypatch.setattr("src.auth.time.time", lambda: 2707.0)
+    account, _ = auth.authenticate("reset@example.com", "Correct-Horse-12!")
     assert account is not None
     with db.get_connection() as conn:
         assert conn.execute("SELECT COUNT(*) FROM auth_login_attempts").fetchone()[0] == 0
