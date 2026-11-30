@@ -342,3 +342,72 @@ def test_two_independent_streamlit_sessions_cannot_see_each_others_records(tmp_p
     assert not visitor_a.exception
     assert shared_db.get_resume(owner_a, resume_id)["candidate_name"] == "Visitor A"
 
+
+
+def test_custom_profile_roadmap_persists_candidate_baseline(tmp_path, monkeypatch):
+    """Manual candidate profile drives the roadmap and is saved with the roadmap record."""
+    clean_db = tmp_path / "custom_profile_roadmap.db"
+    monkeypatch.setenv("CAREERPILOT_DB_PATH", str(clean_db))
+
+    at = AppTest.from_file(APP_PATH, default_timeout=30)
+    at.run()
+    at.sidebar.radio[0].set_value("🗺️ Career Roadmap").run()
+    assert not at.exception
+
+    profile_select = next(sb for sb in at.selectbox if "Candidate Profile" in sb.label)
+    profile_select.set_value("custom_profile").run()
+    assert not at.exception
+
+    at.text_input(key="roadmap_custom_name").set_value("Mohammad").run()
+    at.text_input(key="roadmap_custom_current_role").set_value("Analyst – Sourcing Transformation").run()
+    at.text_area(key="roadmap_custom_skills").set_value(
+        "Excel, SQL, Python, Power BI, Tableau, Data Analysis, Sourcing Operations"
+    ).run()
+    at.text_area(key="roadmap_custom_context").set_value(
+        "PO backlog reporting, PO ageing, PO cleanup, supplier follow-ups, inventory reporting."
+    ).run()
+
+    gen_btn = next(b for b in at.button if "Generate Career Roadmap" in b.label)
+    gen_btn.click().run()
+    assert not at.exception
+
+    from src.database import Database
+    check_db = Database(clean_db)
+    owner_id = at.session_state["visitor_id"]
+    records = check_db.list_career_roadmaps(owner_id)
+    assert len(records) == 1
+    saved = check_db.get_career_roadmap(owner_id, records[0]["id"])
+    profile = saved["roadmap_data"]["candidate_profile"]
+    assert profile["source"] == "custom"
+    assert profile["name"] == "Mohammad"
+    assert "Power BI" in profile["current_skills"]
+    assert "PO backlog reporting" in profile["context"]
+    assert records[0]["resume_id"] is None
+
+
+def test_roadmap_ai_priorities_filter_verified_skills():
+    """AI-generated priorities cannot reintroduce skills already supplied as verified."""
+    class MockGemini:
+        def is_configured(self):
+            return True
+
+        def generate_json_response(self, **kwargs):
+            return ({
+                "milestones": [{"phase": "Phase 1", "focus": "Test", "action_items": [], "capstone_project": "Demo"}],
+                "learning_priorities": {
+                    "P0_Critical": ["Excel", "Inventory Optimization"],
+                    "P1_Important": ["SQL", "Demand Forecasting"],
+                    "P2_Nice_To_Have": ["Power BI"],
+                },
+            }, True, "Generated with test model")
+
+    roadmap = CareerRoadmapGenerator(MockGemini()).generate_roadmap(
+        current_skills=["Excel", "SQL", "Power BI"],
+        target_role="Senior Supply Chain Analyst",
+        candidate_context="Current role: sourcing transformation analyst.",
+    )
+    priorities = roadmap["learning_priorities"]
+    assert priorities["P0_Critical"] == ["Inventory Optimization"]
+    assert priorities["P1_Important"] == ["Demand Forecasting"]
+    assert priorities["P2_Nice_To_Have"] == []
+    assert roadmap["candidate_context"] == "Current role: sourcing transformation analyst."
