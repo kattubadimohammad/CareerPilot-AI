@@ -321,7 +321,24 @@ Return ONLY valid JSON matching this schema:
 
         star_detected_count = sum([star_situation, star_task, star_action, star_result])
         is_design_question = bool(re.search(r"\b(how would you|how do you design|what is your approach|i would)\b", question.lower() + " " + ans_lower)) and not bool(re.search(r"\b(describe a time|tell me about a time|production outage you)\b", question.lower()))
-        completeness_score = min(95, 55 + min(word_count, 180) // 6) if is_design_question else min(98, 40 + (star_detected_count * 14))
+        if is_design_question:
+            # For hypothetical questions, reward relevant technical coverage rather
+            # than historical STAR evidence. Keep answer length as a small signal.
+            design_signals = [
+                r"\b(load balanc|horizontal scal|autoscal|pre-warm)\w*",
+                r"\b(cache|redis|cdn)\b",
+                r"\b(queue|messag|asynchronous|buffer)\w*",
+                r"\b(rate limit|circuit break|load shed|backpressure)\w*",
+                r"\b(latency|throughput|p95|p99|rps)\b",
+                r"\b(load test|benchmark|monitor|observab)\w*",
+                r"\b(database|connection pool|replica)\w*",
+            ]
+            design_coverage = sum(bool(re.search(pattern, ans_lower)) for pattern in design_signals)
+            completeness_score = min(
+                95, 55 + min(word_count, 180) // 6 + min(35, design_coverage * 5)
+            )
+        else:
+            completeness_score = min(98, 40 + (star_detected_count * 14))
 
         overall_score = round((relevance_score + clarity_score + completeness_score) / 3, 1)
 
