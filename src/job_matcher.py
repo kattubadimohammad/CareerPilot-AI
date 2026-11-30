@@ -90,10 +90,20 @@ class JobMatcher:
             "equal", "status", "position", "environment", "support", "help", "across", "other",
         }
         short_allowlist = {"po", "bi", "ai", "ml", "hr", "ui", "ux", "qa"}
+        # Exclude explicit employer/location metadata from keyword ranking.
+        metadata_terms = set()
+        for line in (job_text or "").splitlines():
+            match = re.match(r"^\s*(?:company|employer|location)\s*:\s*(.+)$", line, re.I)
+            if match:
+                metadata_terms.update(re.findall(r"\b[a-zA-Z]{3,25}\b", match.group(1).lower()))
+        for line in (job_text or "").splitlines():
+            match = re.match(r"^\s*about\s+(.+?)\s*:\s*$", line, re.I)
+            if match:
+                metadata_terms.update(re.findall(r"\b[a-zA-Z]{3,25}\b", match.group(1).lower()))
         words = re.findall(r"\b[a-zA-Z]{2,25}\b", (job_text or "").lower())
         counts: Dict[str, int] = {}
         for word in words:
-            if word not in stop_words and (len(word) >= 3 or word in short_allowlist):
+            if word not in stop_words and word not in metadata_terms and (len(word) >= 3 or word in short_allowlist):
                 counts[word] = counts.get(word, 0) + 1
         ranked = sorted(counts.items(), key=lambda item: (-item[1], item[0]))
         return ranked[:max(0, top_n)]
