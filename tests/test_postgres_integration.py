@@ -211,3 +211,31 @@ def test_real_sqlite_to_postgres_data_migration(tmp_path, db, postgres_config):
     from scripts.migrate_sqlite_to_postgres import MigrationError
     with pytest.raises(MigrationError, match="already completed"):
         migrate_sqlite_to_postgres(sqlite_path, postgres_config)
+
+
+def test_concurrent_login_failures_are_not_lost(db):
+    from concurrent.futures import ThreadPoolExecutor
+
+    email = f"{uuid.uuid4()}@example.com"
+    now = 1_800_000_000.0
+    attempts = 12
+
+    # Each worker opens its own PostgreSQL connection through the repository.
+    # All calls race against the initially absent email row.
+    with ThreadPoolExecutor(max_workers=attempts) as pool:
+        list(pool.map(
+            lambda _: db.record_login_failure(email, now),
+            range(attempts),
+        ))
+
+    with db._connection() as conn:
+        row = conn.execute(
+            "SELECT failures, window_started_at, locked_until "
+            "FROM auth_login_attempts WHERE email = %s",
+            (email,),
+        ).fetchone()
+
+    assert row["failures"] == attempts
+    assert row["window_started_at"] == now
+    # Attempts after the fifth progressively escalate, capped at one hour.
+    assert row["locked_until"] == now + 3600

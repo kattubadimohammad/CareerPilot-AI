@@ -269,3 +269,22 @@ provider or its network/TLS settings, and does not exercise backup/restore or
 the deployed Streamlit app. Production or staging data must not be used in CI.
 SQLite remains the default backend; no data has been migrated and no deployment
 or authentication enablement is included.
+
+
+## 14. PostgreSQL concurrent login-attempt serialization (SEC-12)
+
+SEC-12 serializes PostgreSQL login-failure updates by normalized email using a
+transaction-scoped advisory lock before reading or inserting the attempt row.
+This closes the missing-row race that a `SELECT ... FOR UPDATE` alone cannot
+prevent: simultaneous first failures for the same email now update one
+consistent counter rather than overwriting each other. PostgreSQL releases the
+lock automatically when the transaction ends. Hash collisions may serialize
+unrelated email addresses, which affects throughput but not correctness.
+
+A real PostgreSQL integration test starts 12 concurrent failure updates for a
+previously unseen email and verifies that all 12 are retained and the lockout
+escalation reaches its one-hour cap. This is a correctness test for concurrent
+counter updates, not comprehensive abuse protection. IP-based rate limiting,
+distributed request throttling, proxy-aware client identity, and broader
+authentication security review remain separate work. SQLite remains the
+default backend; this change does not enable authentication or deploy the app.

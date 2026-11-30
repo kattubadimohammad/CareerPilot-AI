@@ -81,6 +81,15 @@ class PostgresDatabase:
         normalized = email.strip().lower()
         with self._connection() as conn:
             with conn.transaction():
+                # A row-level lock cannot protect an email that has no row yet.
+                # Serialize all attempts for this email before reading/inserting.
+                # Hash collisions only serialize unrelated emails; they do not
+                # weaken correctness. The transaction-scoped lock is released
+                # automatically on commit or rollback.
+                conn.execute(
+                    "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
+                    (normalized,),
+                )
                 row = conn.execute(
                     "SELECT failures, window_started_at, locked_until "
                     "FROM auth_login_attempts WHERE email = %s FOR UPDATE",
