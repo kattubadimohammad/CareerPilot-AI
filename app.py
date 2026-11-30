@@ -1483,4 +1483,4 @@ render_sidebar_stats(sidebar_stats_placeholder)
 
 # VibeForge submission attribution
 st.divider()
-st.caption("Built for VibeForge 2026 by Mohammad Kattubadi")
+st.caption("Built for Vibe Forge by Mohammad Kattubadi")
