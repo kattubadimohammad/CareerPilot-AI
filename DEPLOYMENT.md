@@ -140,3 +140,18 @@ Account authentication now fails closed unless all three conditions are met:
 For a single-host Docker deployment, the database path should point inside the durable host-mounted volume (for example, `/app/data/careerpilot.db`). Do not set the durability acknowledgement for Streamlit Community Cloud's local filesystem.
 
 **Important:** this is a fail-closed configuration guard, not an automatic durability detector. It cannot prove that a path is mounted, persistent, encrypted, backed up, or recoverable. A remote PostgreSQL/hosted database adapter, automated encrypted off-host backups, and a verified restore drill remain separate work and are not delivered by SEC-05.
+
+## 9. PostgreSQL repository adapter (SEC-07)
+
+SEC-07 adds `src.postgres_database.PostgresDatabase`, an opt-in repository
+implementation matching the current persistence API for account, login-attempt,
+resume, job-match, interview-session, roadmap, and dashboard operations. It
+uses parameterized SQL, user-scoped record queries, parent-resume ownership
+checks, JSONB payloads, and transactional resume deletion.
+
+The adapter is not selected by `app.py`. The application continues to use
+SQLite until the SQLite-to-PostgreSQL migration plan, real PostgreSQL integration
+tests, account error handling, and controlled backend selection are completed.
+The current tests use a fake DB-API connection; they do not prove connectivity
+or behavior against a live PostgreSQL service. Do not enable authentication or
+deploy based on SEC-07 alone.
