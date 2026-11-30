@@ -200,3 +200,31 @@ does not connect to a real PostgreSQL service, so a staging migration and
 post-migration application smoke test remain mandatory before any backend
 switch. The Streamlit app continues to use SQLite; no live data has been
 migrated and no deployment is included.
+
+
+## 11. Explicit PostgreSQL application backend (SEC-09)
+
+SEC-09 adds an explicit backend selector. SQLite remains the default. To select
+PostgreSQL, configure `CAREERPILOT_STORAGE_BACKEND=postgresql` and provide
+`CAREERPILOT_DATABASE_URL` through a protected environment variable or
+Streamlit secret. The application uses the PostgreSQL repository adapter only
+when that backend is explicitly selected; invalid configuration stops startup
+rather than silently falling back to SQLite.
+
+Before selecting PostgreSQL, provision a dedicated database and apply the
+versioned schema migrations with the documented migration runner. Then run the
+SQLite-to-PostgreSQL migration utility against a verified backup and an empty
+destination. Do not run the data migration while the application is accepting
+writes. Verify row counts and perform a staging smoke test before directing
+users to the PostgreSQL-backed app.
+
+Authentication remains disabled unless explicitly requested and the operator
+sets `CAREERPILOT_STORAGE_DURABLE=true` after independently verifying database
+durability and a tested recovery process. This acknowledgement is a guard, not
+an automatic durability test. Do not enable authentication merely because the
+backend selector is PostgreSQL.
+
+SEC-09 does not connect to a live PostgreSQL service in CI, perform a live
+migration, enable authentication, or deploy the application. The current
+PostgreSQL adapter tests use fake connections; live PostgreSQL integration and
+staging validation remain required.
