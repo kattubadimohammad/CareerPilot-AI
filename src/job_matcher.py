@@ -100,11 +100,11 @@ class JobMatcher:
         # "Cloud" in "Horizon Cloud Innovations" and "cloud infrastructure").
         counts: Dict[str, int] = {}
         for line in (job_text or "").splitlines():
-            if re.match(r"^\\s*(?:company|employer|location)\\s*:", line, re.I):
+            if re.match(r"^\s*(?:company|employer|location)\s*:", line, re.I):
                 continue
-            if re.match(r"^\\s*about\\s+.+?\\s*:\\s*$", line, re.I):
+            if re.match(r"^\s*about\s+.+?\s*:\s*$", line, re.I):
                 continue
-            for word in re.findall(r"\\b[a-zA-Z]{2,25}\\b", line.lower()):
+            for word in re.findall(r"\b[a-zA-Z]{2,25}\b", line.lower()):
                 if word in stop_words:
                     continue
                 if len(word) >= 3 or word in short_allowlist:
