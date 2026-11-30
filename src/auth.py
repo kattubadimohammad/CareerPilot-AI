@@ -42,7 +42,11 @@ class AuthService:
         except Exception as exc:
             # Do not expose database internals or distinguish account enumeration details.
             from sqlite3 import IntegrityError
-            if isinstance(exc, IntegrityError):
+            is_unique_violation = (
+                exc.__class__.__name__ == "UniqueViolation"
+                or getattr(exc, "sqlstate", None) == "23505"
+            )
+            if isinstance(exc, IntegrityError) or is_unique_violation:
                 return False, "An account with this email may already exist."
             raise
         return True, "Account created. Sign in with your email and password."

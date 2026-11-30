@@ -133,3 +133,20 @@ def test_successful_login_after_lock_expiry_clears_escalation_history(tmp_path, 
     assert account is not None
     with db.get_connection() as conn:
         assert conn.execute("SELECT COUNT(*) FROM auth_login_attempts").fetchone()[0] == 0
+
+
+
+def test_registration_handles_postgresql_unique_violation_without_leaking_details():
+    class UniqueViolation(Exception):
+        sqlstate = "23505"
+
+    class DuplicatePostgresDatabase:
+        def create_account(self, user_id, email, password_hash):
+            raise UniqueViolation("duplicate key value; private database detail")
+
+    auth = AuthService(DuplicatePostgresDatabase())
+    created, message = auth.register(
+        "duplicate@example.com", "Correct-Horse-12!", "Correct-Horse-12!"
+    )
+    assert created is False
+    assert message == "An account with this email may already exist."

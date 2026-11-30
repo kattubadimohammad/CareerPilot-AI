@@ -11,7 +11,7 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
-from src.database import Database
+from src.database_factory import create_database
 from src.storage_config import authentication_storage_readiness
 from src.auth import AuthService
 from src.document_parser import DocumentParser, DocumentValidationError
@@ -39,15 +39,7 @@ if STYLE_PATH.exists():
         st.markdown(f"<style>{f.read()}</style>", unsafe_allow_html=True)
 
 
-# Initialize Shared Services in Session State
-@st.cache_resource
-def get_database(db_path: str = ""):
-    return Database(Path(db_path) if db_path else (DATA_DIR / "careerpilot.db"))
-
-
-db = get_database(os.environ.get("CAREERPILOT_DB_PATH", ""))
-
-# Authentication is opt-in and fails closed unless durable storage is explicitly configured.
+# Read backend settings from environment first, then Streamlit secrets.
 def _config_value(env_name: str, secret_name: str, default: str = "") -> str:
     env_value = os.environ.get(env_name, "").strip()
     if env_value:
@@ -58,13 +50,32 @@ def _config_value(env_name: str, secret_name: str, default: str = "") -> str:
         return default
 
 
+_STORAGE_BACKEND = _config_value("CAREERPILOT_STORAGE_BACKEND", "CAREERPILOT_STORAGE_BACKEND", "sqlite").lower()
+_DATABASE_URL = _config_value("CAREERPILOT_DATABASE_URL", "CAREERPILOT_DATABASE_URL", "")
+_DB_PATH = os.environ.get("CAREERPILOT_DB_PATH", "").strip()
+
+# Initialize Shared Services in Session State. PostgreSQL is opt-in; SQLite remains default.
+@st.cache_resource
+def get_database(storage_backend: str, db_path: str, database_url: str):
+    sqlite_path = db_path or str(DATA_DIR / "careerpilot.db")
+    return create_database(storage_backend, sqlite_path, database_url)
+
+
+try:
+    db = get_database(_STORAGE_BACKEND, _DB_PATH, _DATABASE_URL)
+except Exception:
+    st.error("Database configuration is invalid or unavailable. Check the selected storage backend and connection settings.")
+    st.stop()
+
+# Authentication is opt-in and fails closed unless durable storage is explicitly configured.
 _auth_requested = _config_value("CAREERPILOT_AUTH_ENABLED", "AUTH_ENABLED", "false")
 _storage_acknowledged = _config_value(
     "CAREERPILOT_STORAGE_DURABLE", "CAREERPILOT_STORAGE_DURABLE", "false"
 )
+_storage_location = _DB_PATH if _STORAGE_BACKEND == "sqlite" else _DATABASE_URL
 AUTH_ENABLED, _storage_readiness_message = authentication_storage_readiness(
     _auth_requested,
-    os.environ.get("CAREERPILOT_DB_PATH", ""),
+    _storage_location,
     _storage_acknowledged,
 )
 if str(_auth_requested).strip().lower() in {"1", "true", "yes", "on"} and not AUTH_ENABLED:
