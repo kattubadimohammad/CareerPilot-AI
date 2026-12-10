@@ -52,7 +52,7 @@ def _config_value(env_name: str, secret_name: str, default: str = "") -> str:
 
 _STORAGE_BACKEND = _config_value("CAREERPILOT_STORAGE_BACKEND", "CAREERPILOT_STORAGE_BACKEND", "sqlite").lower()
 _DATABASE_URL = _config_value("CAREERPILOT_DATABASE_URL", "CAREERPILOT_DATABASE_URL", "")
-_DB_PATH = os.environ.get("CAREERPILOT_DB_PATH", "").strip()
+_DB_PATH = _config_value("CAREERPILOT_DB_PATH", "CAREERPILOT_DB_PATH", "")
 
 # Initialize Shared Services in Session State. PostgreSQL is opt-in; SQLite remains default.
 @st.cache_resource
