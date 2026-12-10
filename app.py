@@ -1483,4 +1483,4 @@ render_sidebar_stats(sidebar_stats_placeholder)
 
 # VibeForge submission attribution
 st.divider()
-st.caption("Built for Vibe Forge by Mohammad Kattubadi")
+st.markdown("<div class=\"app-footer\">Built for Vibe Forge by Mohammad Kattubadi</div>", unsafe_allow_html=True)
