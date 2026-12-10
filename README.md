@@ -9,6 +9,7 @@
 
 **Live Application:** [https://careerpilot-ai-mohammad.streamlit.app/](https://careerpilot-ai-mohammad.streamlit.app/)  
 **Competition Track:** VibeForge 2026 (Built by Mohammad Kattubadi)  
+**Development Note:** Post-submission improvements are maintained separately on the `improvements/v2` branch; the original `main` branch remains unchanged.  
 **2-Minute Video Pitch:** Prepared for the VibeForge 2026 submission.
 
 CareerPilot AI is an evidence-backed, production-grade career acceleration platform built with Python and Streamlit. It analyzes PDF/DOCX resumes, benchmarks job fit transparently, enforces strict anti-fabrication AI guardrails, simulates role-calibrated STAR interviews, and generates personalized skill roadmaps.
