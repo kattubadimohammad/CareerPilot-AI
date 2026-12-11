@@ -1,12 +1,14 @@
+
 """Real PostgreSQL integration tests (SEC-10).
 
-Set CAREERPILOT_TEST_DATABASE_URL to a disposable PostgreSQL database.
+Set CAREERPILOT_TEST_DATABASE_URL to the approved disposable PostgreSQL database.
 The test suite creates the schema and clears only the dedicated test tables.
 """
 from __future__ import annotations
 
 import os
 import uuid
+from urllib.parse import urlparse
 
 import pytest
 
@@ -15,7 +17,24 @@ from scripts.migrate_sqlite_to_postgres import migrate_sqlite_to_postgres
 from src.postgres_database import PostgresDatabase
 from src.postgres_storage import PostgresConfig, apply_postgres_migrations
 
+
+# Only the dedicated Neon integration-test branch is permitted.
+APPROVED_TEST_HOST = (
+    "ep-ancient-wind-bi8faet0.c-5.ap-southeast-1.aws.neon.tech"
+)
+
 DATABASE_URL = os.environ.get("CAREERPILOT_TEST_DATABASE_URL", "").strip()
+
+# Reject unexpected database hosts before any database operation.
+if DATABASE_URL:
+    hostname = urlparse(DATABASE_URL).hostname
+
+    if hostname is None or hostname.lower() != APPROVED_TEST_HOST:
+        raise RuntimeError(
+            "Unsafe integration-test database. "
+            "Only the approved careerpilot-v2-test Neon branch is permitted."
+        )
+
 pytestmark = pytest.mark.skipif(
     not DATABASE_URL,
     reason="CAREERPILOT_TEST_DATABASE_URL is not configured",
@@ -32,10 +51,14 @@ def postgres_schema(postgres_config):
     import psycopg
 
     applied = apply_postgres_migrations(postgres_config)
+
     with psycopg.connect(DATABASE_URL) as conn:
         with conn.cursor() as cur:
-            cur.execute("SELECT version FROM careerpilot_schema_migrations ORDER BY version")
+            cur.execute(
+                "SELECT version FROM careerpilot_schema_migrations ORDER BY version"
+            )
             versions = [row[0] for row in cur.fetchall()]
+
     assert "001" in versions
     assert applied == [] or all(name.startswith("001_") for name in applied)
 
@@ -50,6 +73,12 @@ def db(postgres_config):
                career_roadmaps, interview_sessions, job_matches, resumes,
                auth_login_attempts, users RESTART IDENTITY CASCADE"""
         )
+
+        # Reset the migration marker in the disposable integration-test database.
+        conn.execute(
+            "DROP TABLE IF EXISTS careerpilot_data_migrations"
+        )
+
     return PostgresDatabase(config=postgres_config)
 
 
@@ -118,8 +147,10 @@ def test_user_isolation_and_parent_resume_ownership(db):
 def test_login_failure_lockout_and_clear(db):
     email = f"{uuid.uuid4()}@example.com"
     now = 1_800_000_000.0
+
     for attempt in range(5):
         db.record_login_failure(email, now + attempt)
+
     assert db.get_login_lock(email, now + 5) == now + 4 + 900
 
     db.clear_login_failures(email)
@@ -142,10 +173,10 @@ def test_resume_deletion_removes_owned_children_only(db):
         "interviews_deleted": 1,
         "roadmaps_deleted": 1,
     }
+
     assert db.get_resume(owner_a, resume_a) is None
     assert len(db.list_job_matches(owner_b)) == 1
     assert db.get_resume(owner_b, resume_b) is not None
-
 
 
 def test_real_sqlite_to_postgres_data_migration(tmp_path, db, postgres_config):
@@ -153,7 +184,10 @@ def test_real_sqlite_to_postgres_data_migration(tmp_path, db, postgres_config):
     sqlite_path = tmp_path / "source.db"
     source_db = Database(sqlite_path)
     user_id = owner("migration")
-    source_db.create_account(user_id, "Migration.User@Example.com", "argon-hash")
+
+    source_db.create_account(
+        user_id, "Migration.User@Example.com", "argon-hash"
+    )
     resume_id = source_db.save_resume(
         user_id, "resume.pdf", "pdf", "Analyst resume", "Candidate",
         {"skills": ["SQL", "Python"], "score": 93},
@@ -189,6 +223,7 @@ def test_real_sqlite_to_postgres_data_migration(tmp_path, db, postgres_config):
 
     resume = db.get_resume(user_id, resume_id)
     assert resume["parsed_data"] == {"skills": ["SQL", "Python"], "score": 93}
+
     assert db.get_job_match(user_id, match_id)["match_data"] == {
         "matched_skills": ["SQL", "Python"]
     }
@@ -198,6 +233,7 @@ def test_real_sqlite_to_postgres_data_migration(tmp_path, db, postgres_config):
     assert db.get_career_roadmap(user_id, roadmap_id)["roadmap_data"] == {
         "milestones": ["SQL", "BI"]
     }
+
     assert db.get_dashboard_stats(user_id) == {
         "resumes_count": 1,
         "matches_count": 1,
@@ -209,6 +245,7 @@ def test_real_sqlite_to_postgres_data_migration(tmp_path, db, postgres_config):
 
     # The migration is deliberately one-time and refuses a second copy.
     from scripts.migrate_sqlite_to_postgres import MigrationError
+
     with pytest.raises(MigrationError, match="already completed"):
         migrate_sqlite_to_postgres(sqlite_path, postgres_config)
 
