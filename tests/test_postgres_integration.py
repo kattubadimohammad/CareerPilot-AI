@@ -17,22 +17,35 @@ from scripts.migrate_sqlite_to_postgres import migrate_sqlite_to_postgres
 from src.postgres_database import PostgresDatabase
 from src.postgres_storage import PostgresConfig, apply_postgres_migrations
 
-
 # Only the dedicated Neon integration-test branch is permitted.
 APPROVED_TEST_HOST = (
     "ep-ancient-wind-bi8faet0.c-5.ap-southeast-1.aws.neon.tech"
 )
 
+# GitHub Actions uses an isolated PostgreSQL service container.
+CI_LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
+
 DATABASE_URL = os.environ.get("CAREERPILOT_TEST_DATABASE_URL", "").strip()
 
 # Reject unexpected database hosts before any database operation.
 if DATABASE_URL:
-    hostname = urlparse(DATABASE_URL).hostname
+    parsed_url = urlparse(DATABASE_URL)
+    hostname = (parsed_url.hostname or "").lower()
 
-    if hostname is None or hostname.lower() != APPROVED_TEST_HOST:
+    neon_test_database = hostname == APPROVED_TEST_HOST
+
+    ci_test_database = (
+        os.environ.get("CI", "").lower() == "true"
+        and hostname in CI_LOCAL_HOSTS
+        and parsed_url.port == 5432
+        and parsed_url.path.rstrip("/") == "/careerpilot_test"
+    )
+
+    if not (neon_test_database or ci_test_database):
         raise RuntimeError(
             "Unsafe integration-test database. "
-            "Only the approved careerpilot-v2-test Neon branch is permitted."
+            "Only the approved Neon test branch or isolated GitHub Actions "
+            "careerpilot_test database is permitted."
         )
 
 pytestmark = pytest.mark.skipif(
@@ -40,11 +53,9 @@ pytestmark = pytest.mark.skipif(
     reason="CAREERPILOT_TEST_DATABASE_URL is not configured",
 )
 
-
 @pytest.fixture(scope="session")
 def postgres_config():
     return PostgresConfig(dsn=DATABASE_URL)
-
 
 @pytest.fixture(scope="session", autouse=True)
 def postgres_schema(postgres_config):
@@ -61,7 +72,6 @@ def postgres_schema(postgres_config):
 
     assert "001" in versions
     assert applied == [] or all(name.startswith("001_") for name in applied)
-
 
 @pytest.fixture()
 def db(postgres_config):
@@ -81,14 +91,11 @@ def db(postgres_config):
 
     return PostgresDatabase(config=postgres_config)
 
-
 def owner(prefix="user"):
     return f"{prefix}-{uuid.uuid4()}"
 
-
 def test_real_postgres_migrations_are_idempotent(postgres_config):
     assert apply_postgres_migrations(postgres_config) == []
-
 
 def test_repository_round_trip_and_dashboard_stats(db):
     user_id = owner()
@@ -129,7 +136,6 @@ def test_repository_round_trip_and_dashboard_stats(db):
         "roadmaps_count": 1,
     }
 
-
 def test_user_isolation_and_parent_resume_ownership(db):
     owner_a, owner_b = owner("a"), owner("b")
     resume_id = db.save_resume(owner_a, "a.pdf", "pdf", "text", "A", {})
@@ -143,7 +149,6 @@ def test_user_isolation_and_parent_resume_ownership(db):
     with pytest.raises(ValueError, match="not owned"):
         db.save_job_match(owner_b, resume_id, "Role", "Description", 70, {})
 
-
 def test_login_failure_lockout_and_clear(db):
     email = f"{uuid.uuid4()}@example.com"
     now = 1_800_000_000.0
@@ -155,7 +160,6 @@ def test_login_failure_lockout_and_clear(db):
 
     db.clear_login_failures(email)
     assert db.get_login_lock(email, now + 5) is None
-
 
 def test_resume_deletion_removes_owned_children_only(db):
     owner_a, owner_b = owner("a"), owner("b")
@@ -177,7 +181,6 @@ def test_resume_deletion_removes_owned_children_only(db):
     assert db.get_resume(owner_a, resume_a) is None
     assert len(db.list_job_matches(owner_b)) == 1
     assert db.get_resume(owner_b, resume_b) is not None
-
 
 def test_real_sqlite_to_postgres_data_migration(tmp_path, db, postgres_config):
     """Exercise the actual one-time copy against the disposable PostgreSQL service."""
@@ -248,7 +251,6 @@ def test_real_sqlite_to_postgres_data_migration(tmp_path, db, postgres_config):
 
     with pytest.raises(MigrationError, match="already completed"):
         migrate_sqlite_to_postgres(sqlite_path, postgres_config)
-
 
 def test_concurrent_login_failures_are_not_lost(db):
     from concurrent.futures import ThreadPoolExecutor
