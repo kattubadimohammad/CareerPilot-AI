@@ -63,7 +63,7 @@ class GeminiService:
     """Manages Gemini API communication without exposing credentials."""
 
     def __init__(self, api_key: Optional[str] = None, model_name: Optional[str] = None):
-        self.api_key = self.sanitize_key(api_key) if api_key else load_gemini_api_key()
+        self.api_key = self.sanitize_key(api_key) if api_key is not None else load_gemini_api_key()
         configured_model = (model_name or os.environ.get("GEMINI_MODEL", "")).strip()
         # Do not let stale/deprecated environment settings override the approved hierarchy.
         self.model_name = configured_model if configured_model in PREFERRED_MODELS else DEFAULT_MODEL
