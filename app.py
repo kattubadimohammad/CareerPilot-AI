@@ -12,6 +12,7 @@ import pandas as pd
 import streamlit as st
 
 from src.database_factory import create_database
+from src.local_owner import resolve_visitor_id
 from src.storage_config import authentication_storage_readiness
 from src.auth import AuthService
 from src.document_parser import DocumentParser, DocumentValidationError
@@ -53,6 +54,9 @@ def _config_value(env_name: str, secret_name: str, default: str = "") -> str:
 _STORAGE_BACKEND = _config_value("CAREERPILOT_STORAGE_BACKEND", "CAREERPILOT_STORAGE_BACKEND", "sqlite").lower()
 _DATABASE_URL = _config_value("CAREERPILOT_DATABASE_URL", "CAREERPILOT_DATABASE_URL", "")
 _DB_PATH = _config_value("CAREERPILOT_DB_PATH", "CAREERPILOT_DB_PATH", "")
+_LOCAL_OWNER_MODE_REQUESTED = _config_value(
+    "CAREERPILOT_LOCAL_OWNER_MODE", "CAREERPILOT_LOCAL_OWNER_MODE", "false"
+)
 
 # Initialize Shared Services in Session State. PostgreSQL is opt-in; SQLite remains default.
 @st.cache_resource
@@ -128,10 +132,21 @@ if AUTH_ENABLED:
     # Keep the authenticated owner ID explicit in session state for all scoped operations.
     st.session_state.visitor_id = visitor_id
 else:
-    # Backward-compatible guest mode: isolated to this Streamlit browser session.
-    if "visitor_id" not in st.session_state:
-        st.session_state.visitor_id = str(uuid.uuid4())
-    visitor_id = st.session_state.visitor_id
+    # Guest mode stays session-isolated unless the explicit private-local mode is
+    # enabled and Streamlit confirms it is bound only to a loopback address.
+    try:
+        visitor_id = resolve_visitor_id(
+            _LOCAL_OWNER_MODE_REQUESTED,
+            st.get_option("server.address"),
+            st.session_state.get("visitor_id"),
+        )
+    except ValueError:
+        st.error(
+            "Local personal workspace mode requires Streamlit to bind to "
+            "127.0.0.1 / localhost. Disable local-owner mode on shared or hosted deployments."
+        )
+        st.stop()
+    st.session_state.visitor_id = visitor_id
 
 
 def get_gemini_api_key() -> tuple[str, str]:
@@ -556,11 +571,18 @@ if nav_selection == "📊 Executive Dashboard":
                 st.success(f"Permanently purged Resume #{selected_del_id} and all associated records: {deleted_counts['matches_deleted']} job matches, {deleted_counts['interviews_deleted']} interviews, {deleted_counts['roadmaps_deleted']} roadmaps.")
                 st.rerun()
 
-    st.info(
-        "Privacy note: records are scoped to this anonymous browser session. "
-        "A new session may not see records saved in an earlier session; "
-        "cross-session account access requires authentication."
-    )
+    if _LOCAL_OWNER_MODE_REQUESTED.strip().lower() in {"1", "true", "yes", "on"}:
+        st.info(
+            "Private local workspace: records use this computer's stable local owner "
+            "identity and are stored in the selected database. This mode is permitted "
+            "only when Streamlit is bound to loopback; do not enable it on a shared or hosted deployment."
+        )
+    else:
+        st.info(
+            "Privacy note: records are scoped to this anonymous browser session. "
+            "A new session may not see records saved in an earlier session; "
+            "cross-session account access requires authentication."
+        )
 
 
 # ==============================================================================
