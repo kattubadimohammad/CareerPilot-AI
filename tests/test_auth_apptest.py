@@ -149,3 +149,20 @@ def test_expired_guest_sessions_are_cleaned_without_touching_active_sessions(tmp
     assert removed == 1
     assert not expired_db.parent.exists()
     assert active_db.parent.exists()
+
+
+def test_guest_session_storage_rejects_symlinked_root(tmp_path):
+    from src.guest_session import guest_session_database_path
+
+    real_root = tmp_path / "real_guest_storage"
+    real_root.mkdir()
+    linked_root = tmp_path / "linked_guest_storage"
+    try:
+        linked_root.symlink_to(real_root, target_is_directory=True)
+    except (OSError, NotImplementedError):
+        pytest.skip("Directory symlinks are not available on this platform.")
+
+    with pytest.raises(ValueError, match="must not be a symlink"):
+        guest_session_database_path(str(uuid.uuid4()), root=linked_root)
+
+    assert list(real_root.iterdir()) == []
