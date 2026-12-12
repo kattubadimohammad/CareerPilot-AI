@@ -2,14 +2,15 @@
 > **Your Career. Your Potential. Powered by AI — With Zero Fabrication.**
 
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-Streamlit%20Cloud-FF4B4B?style=for-the-badge&logo=streamlit)](https://careerpilot-ai-mohammad.streamlit.app/)
-[![CI Test Suite](https://img.shields.io/badge/pytest-104%2B%20passed-brightgreen.svg)](tests/)
+[![CI Test Suite](https://img.shields.io/badge/tests-pytest-informational.svg)](tests/)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-blue.svg)](https://www.python.org/)
 [![Google GenAI](https://img.shields.io/badge/Gemini%20API-Failover%20Ready-orange.svg)](https://aistudio.google.com/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-purple.svg)](LICENSE)
 
 **Live Application:** [https://careerpilot-ai-mohammad.streamlit.app/](https://careerpilot-ai-mohammad.streamlit.app/)  
 **Competition Track:** VibeForge 2026 (Built by Mohammad Kattubadi)  
-**2-Minute Video Pitch:** *Ready for recording using the structured live walkthrough — link to be attached prior to final form submission.*
+**Development Note:** Post-submission improvements are maintained separately on the `improvements/v2` branch; the original `main` branch remains unchanged.  
+**2-Minute Video Pitch:** Prepared for the VibeForge 2026 submission.
 
 CareerPilot AI is an evidence-backed, production-grade career acceleration platform built with Python and Streamlit. It analyzes PDF/DOCX resumes, benchmarks job fit transparently, enforces strict anti-fabrication AI guardrails, simulates role-calibrated STAR interviews, and generates personalized skill roadmaps.
 
@@ -116,7 +117,7 @@ docker run -p 8501:8501 -e GEMINI_API_KEY="your_key" careerpilot-ai
 
 ## 🧪 Automated Test Suite
 
-CareerPilot AI includes **104+ automated unit, security, and Streamlit `AppTest` UI tests** across Python 3.11, 3.12, and 3.13:
+CareerPilot AI includes automated unit, security, integration, and Streamlit `AppTest` UI tests. The CI workflow runs the test suite across Python 3.11, 3.12, and 3.13:
 
 ```bash
 python -m pytest tests/ -v
