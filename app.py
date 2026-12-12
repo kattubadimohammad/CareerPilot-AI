@@ -12,6 +12,7 @@ import pandas as pd
 import streamlit as st
 
 from src.database_factory import create_database
+from src.postgres_storage import PostgresConfig, apply_postgres_migrations
 from src.storage_config import authentication_storage_readiness
 from src.auth import AuthService
 from src.document_parser import DocumentParser, DocumentValidationError
@@ -54,10 +55,14 @@ _STORAGE_BACKEND = _config_value("CAREERPILOT_STORAGE_BACKEND", "CAREERPILOT_STO
 _DATABASE_URL = _config_value("CAREERPILOT_DATABASE_URL", "CAREERPILOT_DATABASE_URL", "")
 _DB_PATH = os.environ.get("CAREERPILOT_DB_PATH", "").strip()
 
-# Initialize Shared Services in Session State. PostgreSQL is opt-in; SQLite remains default.
+# Initialize shared services. Apply versioned PostgreSQL migrations before
+# constructing the repository so required tables are ready on first boot.
 @st.cache_resource
 def get_database(storage_backend: str, db_path: str, database_url: str):
     sqlite_path = db_path or str(DATA_DIR / "careerpilot.db")
+    if storage_backend == "postgresql":
+        config = PostgresConfig.from_env({"CAREERPILOT_DATABASE_URL": database_url})
+        apply_postgres_migrations(config)
     return create_database(storage_backend, sqlite_path, database_url)
 
 
