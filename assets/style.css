@@ -146,7 +146,6 @@ html, body, [class*="css"] {
     margin-bottom: 0.8rem;
 }
 
-
 /* Project attribution footer */
 .app-footer {
     color: #475569;
@@ -156,4 +155,79 @@ html, body, [class*="css"] {
     padding: 0.75rem 0 1rem;
     border-top: 1px solid #E2E8F0;
     margin-top: 0.75rem;
+}
+
+/* Accessibility: make keyboard focus visible across Streamlit controls and links. */
+:where(button, a, input, textarea, select, [role="button"], [role="radio"], [role="checkbox"], [tabindex]):focus-visible {
+    outline: 3px solid #1D4ED8 !important;
+    outline-offset: 3px !important;
+    box-shadow: 0 0 0 2px #FFFFFF !important;
+}
+
+/* Keep form controls and primary actions comfortably usable by mouse and touch. */
+[data-testid="stBaseButton"],
+[data-testid="stDownloadButton"] button,
+[data-testid="stFormSubmitButton"] button {
+    min-height: 2.75rem;
+}
+
+[data-testid="stTextInput"] input,
+[data-testid="stTextArea"] textarea,
+[data-testid="stNumberInput"] input,
+[data-testid="stSelectbox"] [role="combobox"] {
+    min-height: 2.75rem;
+}
+
+/* Ensure navigation labels remain readable and selectable with a keyboard. */
+[data-testid="stRadio"] label,
+[data-testid="stCheckbox"] label {
+    line-height: 1.5;
+}
+
+/* Responsive spacing for narrow screens and zoomed layouts. */
+@media (max-width: 768px) {
+    .hero-container {
+        padding: 1.4rem 1.25rem;
+        border-radius: 12px;
+        margin-bottom: 1.25rem;
+    }
+
+    .hero-title {
+        font-size: clamp(1.55rem, 6vw, 2rem);
+        line-height: 1.2;
+    }
+
+    .hero-tagline {
+        font-size: 1rem;
+        line-height: 1.5;
+    }
+
+    .metric-card {
+        padding: 1rem;
+    }
+
+    .metric-value {
+        font-size: 1.65rem;
+    }
+
+    .skill-pill {
+        margin: 4px 3px;
+        line-height: 1.5;
+    }
+}
+
+/* Respect operating-system reduced-motion preferences. */
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        scroll-behavior: auto !important;
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+    }
+
+    .metric-card:hover {
+        transform: none;
+    }
 }
