@@ -166,3 +166,21 @@ def test_guest_session_storage_rejects_symlinked_root(tmp_path):
         guest_session_database_path(str(uuid.uuid4()), root=linked_root)
 
     assert list(real_root.iterdir()) == []
+
+
+def test_guest_session_storage_rejects_symlinked_session_directory(tmp_path):
+    from src.guest_session import guest_session_database_path
+
+    token = str(uuid.uuid4())
+    real_session = tmp_path / "real_session"
+    real_session.mkdir()
+    linked_session = tmp_path / token
+    try:
+        linked_session.symlink_to(real_session, target_is_directory=True)
+    except (OSError, NotImplementedError):
+        pytest.skip("Directory symlinks are not available on this platform.")
+
+    with pytest.raises(ValueError, match="Guest session directory must be a real directory"):
+        guest_session_database_path(token, root=tmp_path)
+
+    assert list(real_session.iterdir()) == []
