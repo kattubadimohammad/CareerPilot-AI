@@ -1,6 +1,10 @@
 """Streamlit UI integration tests for authenticated mode."""
 from pathlib import Path
+import os
+import time
+import uuid
 
+import pytest
 from streamlit.testing.v1 import AppTest
 
 
@@ -58,11 +62,11 @@ def test_sign_out_clears_private_session_context(tmp_path, monkeypatch):
     assert "active_resume_text" not in at.session_state
 
 
-
 def test_public_guest_demo_uses_session_isolated_temporary_storage(tmp_path, monkeypatch):
     monkeypatch.setenv("CAREERPILOT_AUTH_ENABLED", "true")
     monkeypatch.setenv("CAREERPILOT_DB_PATH", str(tmp_path / "auth_ui.db"))
     monkeypatch.setenv("CAREERPILOT_STORAGE_DURABLE", "true")
+    monkeypatch.setenv("TMPDIR", str(tmp_path / "temporary"))
 
     app_path = str(Path(__file__).resolve().parent.parent / "app.py")
     at = AppTest.from_file(app_path, default_timeout=30)
@@ -79,20 +83,13 @@ def test_public_guest_demo_uses_session_isolated_temporary_storage(tmp_path, mon
     assert "authenticated_user_id" not in at.session_state or at.session_state["authenticated_user_id"] is None
 
 
-
 def test_guest_session_storage_path_survives_refresh_and_isolates_visitors(tmp_path):
-    import uuid
-
-    import pytest
-
     from src.guest_session import guest_session_database_path
 
     token = str(uuid.uuid4())
     first_path = Path(guest_session_database_path(token, root=tmp_path))
     first_path.write_text("saved demo record", encoding="utf-8")
 
-    # A fresh Streamlit session receiving the same URL token resolves to the
-    # same temporary database path, so persisted records remain available.
     refreshed_path = Path(guest_session_database_path(token, root=tmp_path))
     assert refreshed_path == first_path
     assert refreshed_path.read_text(encoding="utf-8") == "saved demo record"
@@ -107,8 +104,6 @@ def test_guest_session_storage_path_survives_refresh_and_isolates_visitors(tmp_p
 
 
 def test_guest_demo_restores_from_refresh_token(tmp_path, monkeypatch):
-    import uuid
-
     monkeypatch.setenv("CAREERPILOT_AUTH_ENABLED", "true")
     monkeypatch.setenv("CAREERPILOT_DB_PATH", str(tmp_path / "auth_ui.db"))
     monkeypatch.setenv("CAREERPILOT_STORAGE_DURABLE", "true")
@@ -127,3 +122,30 @@ def test_guest_demo_restores_from_refresh_token(tmp_path, monkeypatch):
         token,
         "careerpilot_guest.db",
     )
+
+
+def test_guest_session_directory_permissions_are_restricted_on_posix(tmp_path):
+    from src.guest_session import guest_session_database_path
+
+    path = Path(guest_session_database_path(str(uuid.uuid4()), root=tmp_path))
+    if os.name != "nt":
+        assert path.parent.stat().st_mode & 0o777 == 0o700
+        assert (path.parent / ".last_accessed").stat().st_mode & 0o777 == 0o600
+
+
+def test_expired_guest_sessions_are_cleaned_without_touching_active_sessions(tmp_path):
+    from src.guest_session import cleanup_expired_guest_sessions, guest_session_database_path
+
+    expired_token = str(uuid.uuid4())
+    active_token = str(uuid.uuid4())
+    expired_db = Path(guest_session_database_path(expired_token, root=tmp_path))
+    active_db = Path(guest_session_database_path(active_token, root=tmp_path))
+    expired_marker = expired_db.parent / ".last_accessed"
+    old_time = time.time() - (8 * 24 * 60 * 60)
+    os.utime(expired_marker, (old_time, old_time))
+    os.utime(expired_db.parent, (old_time, old_time))
+
+    removed = cleanup_expired_guest_sessions(tmp_path)
+    assert removed == 1
+    assert not expired_db.parent.exists()
+    assert active_db.parent.exists()
