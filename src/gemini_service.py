@@ -63,7 +63,7 @@ class GeminiService:
     """Manages Gemini API communication without exposing credentials."""
 
     def __init__(self, api_key: Optional[str] = None, model_name: Optional[str] = None):
-        self.api_key = self.sanitize_key(api_key) if api_key else load_gemini_api_key()
+        self.api_key = self.sanitize_key(api_key) if api_key is not None else load_gemini_api_key()
         configured_model = (model_name or os.environ.get("GEMINI_MODEL", "")).strip()
         # Do not let stale/deprecated environment settings override the approved hierarchy.
         self.model_name = configured_model if configured_model in PREFERRED_MODELS else DEFAULT_MODEL
@@ -256,10 +256,17 @@ class GeminiService:
         text = raw_text.strip()
         text = re.sub(r"^\x60{3}(?:json)?\s*", "", text, flags=re.MULTILINE)
         text = re.sub(r"\x60{3}\s*$", "", text, flags=re.MULTILINE)
-        start, end = text.find("{"), text.rfind("}")
-        if start != -1 and end > start:
-            return text[start:end + 1]
-        start, end = text.find("["), text.rfind("]")
-        if start != -1 and end > start:
-            return text[start:end + 1]
+
+        decoder = json.JSONDecoder()
+
+        for index, char in enumerate(text):
+            if char not in "{[":
+                continue
+
+            try:
+                _, end = decoder.raw_decode(text[index:])
+                return text[index:index + end]
+            except json.JSONDecodeError:
+                continue
+
         return text

@@ -415,3 +415,26 @@ def test_error_scrubbing_redacts_actual_key():
 
     assert custom_key not in scrubbed
     assert "[REDACTED_KEY]" in scrubbed
+
+def test_gemini_service_json_extraction_with_trailing_text():
+    raw_response = '''{
+        "summary": "Candidate profile",
+        "score": 90
+    }
+    Here is an additional explanation from Gemini.'''
+
+    extracted = GeminiService._extract_json_text(raw_response)
+    parsed = __import__("json").loads(extracted)
+
+    assert parsed["summary"] == "Candidate profile"
+    assert parsed["score"] == 90
+
+
+def test_gemini_service_json_extraction_with_trailing_braces():
+    raw_response = '''{"result": {"score": 95}}
+    Additional note: {this is not JSON}'''
+
+    extracted = GeminiService._extract_json_text(raw_response)
+    parsed = __import__("json").loads(extracted)
+
+    assert parsed["result"]["score"] == 95
