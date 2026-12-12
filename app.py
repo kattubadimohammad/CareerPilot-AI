@@ -6,6 +6,7 @@ import hashlib
 import io
 import json
 import os
+import shutil
 import tempfile
 import uuid
 from pathlib import Path
@@ -16,6 +17,7 @@ from src.database_factory import create_database
 from src.postgres_storage import PostgresConfig, apply_postgres_migrations
 from src.storage_config import authentication_storage_readiness
 from src.auth import AuthService
+from src.guest_session import guest_session_database_path
 from src.document_parser import DocumentParser, DocumentValidationError
 from src.gemini_service import GeminiService, load_gemini_api_key_with_source
 from src.resume_analyzer import ResumeAnalyzer
@@ -96,6 +98,21 @@ if AUTH_ENABLED:
     if "guest_mode" not in st.session_state:
         st.session_state.guest_mode = False
 
+    # Streamlit session state is reset by a full browser refresh. Restore the
+    # anonymous demo identity from its opaque URL token so the same temporary
+    # SQLite database is reused by that browser session.
+    if not st.session_state.authenticated_user_id and not st.session_state.guest_mode:
+        guest_token = st.query_params.get("guest_session", "")
+        if guest_token:
+            try:
+                restored_db_path = guest_session_database_path(guest_token)
+            except ValueError:
+                st.query_params.pop("guest_session", None)
+            else:
+                st.session_state.guest_mode = True
+                st.session_state.guest_visitor_id = str(uuid.UUID(guest_token))
+                st.session_state.guest_db_path = restored_db_path
+
     if not st.session_state.authenticated_user_id and not st.session_state.guest_mode:
         st.title("🔐 Welcome to CareerPilot AI")
         st.caption("Sign in to access your private career workspace, or create an account.")
@@ -131,22 +148,23 @@ if AUTH_ENABLED:
                     st.error("Account creation is temporarily unavailable. Please try again.")
         st.caption("Passwords are stored as Argon2id hashes. Existing anonymous records are not automatically transferred.")
         st.divider()
-        st.caption("Want to explore first? Public demo data is kept in a temporary, session-isolated database and is not saved to your account.")
+        st.caption("Want to explore first? Public demo data is kept in temporary, session-isolated storage and is not saved to your account. Do not share your demo URL; it contains your temporary session access token.")
         if st.button("Try public demo (no account)", type="secondary", width="stretch"):
-            guest_dir = Path(tempfile.mkdtemp(prefix="careerpilot_guest_"))
+            guest_token = str(uuid.uuid4())
+            st.query_params["guest_session"] = guest_token
             st.session_state.guest_mode = True
-            st.session_state.guest_db_path = str(guest_dir / "careerpilot_guest.db")
-            st.session_state.guest_visitor_id = str(uuid.uuid4())
+            st.session_state.guest_db_path = guest_session_database_path(guest_token)
+            st.session_state.guest_visitor_id = guest_token
             st.rerun()
         st.stop()
 
     if st.session_state.guest_mode:
         # Keep anonymous demo activity out of the shared Neon account database.
         # Each browser session gets a separate temporary SQLite database.
+        guest_token = st.session_state.get("guest_visitor_id") or st.query_params.get("guest_session", "")
         guest_db_path = st.session_state.get("guest_db_path")
         if not guest_db_path:
-            guest_dir = Path(tempfile.mkdtemp(prefix="careerpilot_guest_"))
-            guest_db_path = str(guest_dir / "careerpilot_guest.db")
+            guest_db_path = guest_session_database_path(guest_token)
             st.session_state.guest_db_path = guest_db_path
         db = get_database("sqlite", guest_db_path, "")
         visitor_id = st.session_state.get("guest_visitor_id") or str(uuid.uuid4())
@@ -410,6 +428,11 @@ with st.sidebar:
     if AUTH_ENABLED and st.session_state.get("guest_mode"):
         st.caption("Public demo · temporary session storage")
         if st.button("Exit demo", width="stretch"):
+            guest_token = st.session_state.get("guest_visitor_id")
+            guest_db_path = st.session_state.get("guest_db_path")
+            if guest_db_path:
+                shutil.rmtree(Path(guest_db_path).parent, ignore_errors=True)
+            st.query_params.pop("guest_session", None)
             for state_key in list(st.session_state.keys()):
                 del st.session_state[state_key]
             st.rerun()
