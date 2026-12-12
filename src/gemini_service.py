@@ -256,10 +256,17 @@ class GeminiService:
         text = raw_text.strip()
         text = re.sub(r"^\x60{3}(?:json)?\s*", "", text, flags=re.MULTILINE)
         text = re.sub(r"\x60{3}\s*$", "", text, flags=re.MULTILINE)
-        start, end = text.find("{"), text.rfind("}")
-        if start != -1 and end > start:
-            return text[start:end + 1]
-        start, end = text.find("["), text.rfind("]")
-        if start != -1 and end > start:
-            return text[start:end + 1]
+
+        decoder = json.JSONDecoder()
+
+        for index, char in enumerate(text):
+            if char not in "{[":
+                continue
+
+            try:
+                _, end = decoder.raw_decode(text[index:])
+                return text[index:index + end]
+            except json.JSONDecodeError:
+                continue
+
         return text
