@@ -2,7 +2,7 @@ name: CareerPilot AI CI
 
 'on':
   push:
-    branches: ["main", "master", "improvements/v2"]
+    branches: ["main", "master", "improvements/v2", "fix/neon-test-host-allowlist"]
   pull_request:
     branches: ["main", "master"]
 
