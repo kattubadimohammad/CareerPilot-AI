@@ -19,7 +19,7 @@ from src.postgres_storage import PostgresConfig, apply_postgres_migrations
 
 # Only the dedicated Neon integration-test branch is permitted.
 APPROVED_TEST_HOST = (
-    "ep-ancient-wind-bi8faet0.c-5.ap-southeast-1.aws.neon.tech"
+    "ep-cold-snow-bi1omc1.c-5.ap-southeast-1.aws.neon.tech"
 )
 
 # GitHub Actions uses an isolated PostgreSQL service container.
