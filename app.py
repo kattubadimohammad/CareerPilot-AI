@@ -487,7 +487,7 @@ if nav_selection == "📊 Executive Dashboard":
     col_left, col_right = st.columns([3, 2])
 
     with col_left:
-        st.subheader("🎯 Quick Start Workflow")
+        st.header("🎯 Quick Start Workflow")
         st.markdown(
             """
             1. **Resume Intelligence**: Upload your resume in PDF or DOCX format (or load our demonstration profile). Get instant skill categorization, strengths, weaknesses, and score.
