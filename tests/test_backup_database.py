@@ -1,3 +1,4 @@
+import os
 import sqlite3
 
 import pytest
@@ -14,7 +15,8 @@ def test_backup_creates_integrity_checked_copy(tmp_path):
     backup = backup_database(source, tmp_path / "backup.db")
 
     assert backup.exists()
-    assert backup.stat().st_mode & 0o077 == 0
+    if os.name != "nt":
+        assert backup.stat().st_mode & 0o077 == 0
     with sqlite3.connect(backup) as conn:
         assert conn.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
         assert conn.execute("SELECT value FROM records").fetchone()[0] == "private record"

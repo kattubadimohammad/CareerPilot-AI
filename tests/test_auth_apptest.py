@@ -123,6 +123,7 @@ def test_guest_demo_restores_from_refresh_token(tmp_path, monkeypatch):
     assert not at.exception
     assert at.session_state["guest_mode"] is True
     assert at.session_state["guest_visitor_id"] == token
-    assert at.session_state["guest_db_path"].endswith(
-        f"{token}/careerpilot_guest.db"
+    assert Path(at.session_state["guest_db_path"]).parts[-2:] == (
+        token,
+        "careerpilot_guest.db",
     )
