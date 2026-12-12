@@ -16,8 +16,12 @@ def cleanup_expired_guest_sessions(
     ttl_seconds: int = GUEST_SESSION_TTL_SECONDS,
 ) -> int:
     """Remove UUID-named guest directories inactive beyond the configured TTL."""
+    if root.is_symlink():
+        raise ValueError("Guest session storage root must not be a symlink.")
     if not root.exists():
         return 0
+    if not root.is_dir():
+        raise ValueError("Guest session storage root must be a directory.")
 
     current_time = time.time() if now is None else now
     removed = 0
@@ -51,7 +55,11 @@ def guest_session_database_path(token: object, root: Path | None = None) -> str:
         raise ValueError("Invalid guest session token.") from exc
 
     base = Path(root) if root is not None else Path(tempfile.gettempdir()) / "careerpilot_guest_sessions"
+    if base.is_symlink():
+        raise ValueError("Guest session storage root must not be a symlink.")
     base.mkdir(parents=True, exist_ok=True)
+    if base.is_symlink() or not base.is_dir():
+        raise ValueError("Guest session storage root must be a real directory.")
     if os.name != "nt":
         base.chmod(0o700)
 
