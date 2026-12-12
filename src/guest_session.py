@@ -66,6 +66,8 @@ def guest_session_database_path(token: object, root: Path | None = None) -> str:
     cleanup_expired_guest_sessions(base)
     session_dir = base / session_id
     session_dir.mkdir(parents=True, exist_ok=True)
+    if session_dir.is_symlink() or not session_dir.is_dir():
+        raise ValueError("Guest session directory must be a real directory.")
     if os.name != "nt":
         session_dir.chmod(0o700)
 
