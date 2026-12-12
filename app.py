@@ -6,6 +6,7 @@ import hashlib
 import io
 import json
 import os
+import tempfile
 import uuid
 from pathlib import Path
 import pandas as pd
@@ -92,8 +93,10 @@ if AUTH_ENABLED:
     if "authenticated_user_id" not in st.session_state:
         st.session_state.authenticated_user_id = None
         st.session_state.authenticated_email = None
+    if "guest_mode" not in st.session_state:
+        st.session_state.guest_mode = False
 
-    if not st.session_state.authenticated_user_id:
+    if not st.session_state.authenticated_user_id and not st.session_state.guest_mode:
         st.title("🔐 Welcome to CareerPilot AI")
         st.caption("Sign in to access your private career workspace, or create an account.")
         login_tab, register_tab = st.tabs(["Sign in", "Create account"])
@@ -127,11 +130,33 @@ if AUTH_ENABLED:
                 except Exception:
                     st.error("Account creation is temporarily unavailable. Please try again.")
         st.caption("Passwords are stored as Argon2id hashes. Existing anonymous records are not automatically transferred.")
+        st.divider()
+        st.caption("Want to explore first? Public demo data is kept in a temporary, session-isolated database and is not saved to your account.")
+        if st.button("Try public demo (no account)", type="secondary", width="stretch"):
+            guest_dir = Path(tempfile.mkdtemp(prefix="careerpilot_guest_"))
+            st.session_state.guest_mode = True
+            st.session_state.guest_db_path = str(guest_dir / "careerpilot_guest.db")
+            st.session_state.guest_visitor_id = str(uuid.uuid4())
+            st.rerun()
         st.stop()
 
-    visitor_id = st.session_state.authenticated_user_id
-    # Keep the authenticated owner ID explicit in session state for all scoped operations.
-    st.session_state.visitor_id = visitor_id
+    if st.session_state.guest_mode:
+        # Keep anonymous demo activity out of the shared Neon account database.
+        # Each browser session gets a separate temporary SQLite database.
+        guest_db_path = st.session_state.get("guest_db_path")
+        if not guest_db_path:
+            guest_dir = Path(tempfile.mkdtemp(prefix="careerpilot_guest_"))
+            guest_db_path = str(guest_dir / "careerpilot_guest.db")
+            st.session_state.guest_db_path = guest_db_path
+        db = get_database("sqlite", guest_db_path, "")
+        visitor_id = st.session_state.get("guest_visitor_id") or str(uuid.uuid4())
+        st.session_state.guest_visitor_id = visitor_id
+        st.session_state.visitor_id = visitor_id
+        auth_service = None
+    else:
+        visitor_id = st.session_state.authenticated_user_id
+        # Keep the authenticated owner ID explicit in session state for all scoped operations.
+        st.session_state.visitor_id = visitor_id
 else:
     # Backward-compatible guest mode: isolated to this Streamlit browser session.
     if "visitor_id" not in st.session_state:
@@ -382,7 +407,13 @@ with st.sidebar:
 
     st.divider()
 
-    if AUTH_ENABLED:
+    if AUTH_ENABLED and st.session_state.get("guest_mode"):
+        st.caption("Public demo · temporary session storage")
+        if st.button("Exit demo", width="stretch"):
+            for state_key in list(st.session_state.keys()):
+                del st.session_state[state_key]
+            st.rerun()
+    elif AUTH_ENABLED:
         st.caption(f"Signed in as {st.session_state.authenticated_email}")
         if st.button("Sign out", width="stretch"):
             # Remove resume text, evaluations, and widget state before ending the account session.

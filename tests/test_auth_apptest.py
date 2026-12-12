@@ -56,3 +56,24 @@ def test_sign_out_clears_private_session_context(tmp_path, monkeypatch):
     assert not at.exception
     assert at.session_state["authenticated_user_id"] is None
     assert "active_resume_text" not in at.session_state
+
+
+
+def test_public_guest_demo_uses_session_isolated_temporary_storage(tmp_path, monkeypatch):
+    monkeypatch.setenv("CAREERPILOT_AUTH_ENABLED", "true")
+    monkeypatch.setenv("CAREERPILOT_DB_PATH", str(tmp_path / "auth_ui.db"))
+    monkeypatch.setenv("CAREERPILOT_STORAGE_DURABLE", "true")
+
+    app_path = str(Path(__file__).resolve().parent.parent / "app.py")
+    at = AppTest.from_file(app_path, default_timeout=30)
+    at.run()
+    assert not at.exception
+
+    demo_button = next(button for button in at.button if button.label == "Try public demo (no account)")
+    demo_button.click().run()
+
+    assert not at.exception
+    assert at.session_state["guest_mode"] is True
+    assert at.session_state["guest_visitor_id"] == at.session_state["visitor_id"]
+    assert at.session_state["guest_db_path"].endswith("careerpilot_guest.db")
+    assert "authenticated_user_id" not in at.session_state or at.session_state["authenticated_user_id"] is None
