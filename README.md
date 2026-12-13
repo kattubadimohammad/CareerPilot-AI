@@ -8,6 +8,15 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-purple.svg)](LICENSE)
 
 **Live Application:** [https://careerpilot-ai-mohammad.streamlit.app/](https://careerpilot-ai-mohammad.streamlit.app/)  
+
+## 📌 Portfolio & Project Walkthrough
+
+- **Project case study:** [Read the CareerPilot AI case study](PROJECT_CASE_STUDY.md) — problem, core features, architecture, AI reliability, validation results, and learnings.
+- **Live demo:** [Open CareerPilot AI](https://careerpilot-ai-mohammad.streamlit.app/)
+- **Source code:** [Explore the GitHub repository](https://github.com/kattubadimohammad/CareerPilot-AI)
+
+CareerPilot AI brings together four workflows: resume analysis, job matching, interview practice, and career roadmap planning.
+
 **Competition Track:** VibeForge 2026 (Built by Mohammad Kattubadi)  
 **2-Minute Video Pitch:** *Ready for recording using the structured live walkthrough — link to be attached prior to final form submission.*
 
