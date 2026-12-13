@@ -372,7 +372,7 @@ with st.sidebar:
                             "provider's stated retry interval."
                         )
                         quota_model = re.search(
-                            r"""['"]model['"]\\s*:\\s*['"]([^'"]+)['"]""",
+                            r"""['"]model['"]\s*:\s*['"]([^'"]+)['"]""",
                             error_text,
                         )
                         if quota_model:
