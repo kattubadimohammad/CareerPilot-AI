@@ -18,7 +18,7 @@
 CareerPilot AI brings together four workflows: resume analysis, job matching, interview practice, and career roadmap planning.
 
 **Competition Track:** VibeForge 2026 (Built by Mohammad Kattubadi)  
-**2-Minute Video Pitch:** *Ready for recording using the structured live walkthrough — link to be attached prior to final form submission.*
+**2-Minute Video Pitch:** Submitted to VibeForge 2026; the 1:59-minute video upload was verified on the competition submission page.
 
 CareerPilot AI is an evidence-backed, production-grade career acceleration platform built with Python and Streamlit. It analyzes PDF/DOCX resumes, benchmarks job fit transparently, enforces strict anti-fabrication AI guardrails, simulates role-calibrated STAR interviews, and generates personalized skill roadmaps.
 
@@ -141,4 +141,5 @@ Coverage includes:
 ---
 
 ## 📄 License
+
 This project is licensed under the MIT License.
