@@ -19,6 +19,7 @@ from src.storage_config import authentication_storage_readiness
 from src.auth import AuthService
 from src.guest_session import guest_session_database_path
 from src.resume_diagnostics import build_resume_consistency_report
+from src.resume_loader import load_saved_resume
 from src.document_parser import DocumentParser, DocumentValidationError
 from src.gemini_service import GeminiService, load_gemini_api_key_with_source
 from src.resume_analyzer import ResumeAnalyzer
@@ -659,6 +660,34 @@ elif nav_selection == "📄 Resume Intelligence":
         st.write("Or test instantly:")
         load_demo_pdf = st.button("📋 Load Sample PDF", width="stretch")
         load_demo_docx = st.button("📋 Load Sample DOCX", width="stretch")
+
+    # Restore an existing resume from this visitor's own saved records.
+    saved_resumes = db.list_resumes(visitor_id)
+    if saved_resumes:
+        st.divider()
+        with st.expander("📂 Saved Resumes", expanded=True):
+            saved_options = {
+                row["id"]: f"#{row['id']} — {row.get('candidate_name') or 'Candidate'} ({row['filename']})"
+                for row in saved_resumes
+            }
+            preferred_id = st.session_state.get("active_resume_id")
+            saved_ids = list(saved_options)
+            selected_saved_id = st.selectbox(
+                "Choose a saved resume",
+                options=saved_ids,
+                format_func=lambda resume_id: saved_options[resume_id],
+                index=saved_ids.index(preferred_id) if preferred_id in saved_options else 0,
+                key="saved_resume_to_load",
+            )
+            if st.button("↩️ Load Selected Resume", type="primary", key="load_saved_resume_btn"):
+                try:
+                    loaded = load_saved_resume(db, visitor_id, selected_saved_id, st.session_state)
+                    if loaded:
+                        st.success(f"Loaded saved resume: {loaded.get('filename', 'Resume')}")
+                        st.rerun()
+                    st.error("That saved resume could not be found for this session.")
+                except (KeyError, TypeError, ValueError):
+                    st.error("The saved resume could not be loaded. Its stored analysis data may be incomplete.")
 
     file_bytes = None
     filename = ""
