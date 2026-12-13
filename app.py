@@ -18,6 +18,7 @@ from src.postgres_storage import PostgresConfig, apply_postgres_migrations
 from src.storage_config import authentication_storage_readiness
 from src.auth import AuthService
 from src.guest_session import guest_session_database_path
+from src.resume_diagnostics import build_resume_consistency_report
 from src.document_parser import DocumentParser, DocumentValidationError
 from src.gemini_service import GeminiService, load_gemini_api_key_with_source
 from src.resume_analyzer import ResumeAnalyzer
@@ -582,6 +583,21 @@ if nav_selection == "📊 Executive Dashboard":
     recent_matches = db.list_job_matches(visitor_id, limit=10)
     recent_interviews = db.list_interview_sessions(visitor_id, limit=10)
     recent_roadmaps = db.list_career_roadmaps(visitor_id, limit=10)
+
+    # Read-only diagnostic: compare the aggregate count and history rows from
+    # this same render without changing or deleting any stored records.
+    with st.expander("🔎 Resume Count Diagnostic (read-only)"):
+        report = build_resume_consistency_report(stats, recent_resumes, visitor_id, db)
+        st.write(f"**Dashboard count:** {report['dashboard_count']}")
+        st.write(f"**History rows:** {report['history_count']}")
+        st.write(f"**Counts match:** {'Yes' if report['counts_match'] else 'No — investigate storage/session state'}")
+        st.write(f"**Storage backend:** {report['storage_backend']}")
+        st.write(f"**Storage file:** {report['storage_location']}")
+        st.write(f"**Visitor ID (masked):** {report['visitor_id_masked']}")
+        if report["resume_rows"]:
+            st.dataframe(pd.DataFrame(report["resume_rows"]), width="stretch", hide_index=True)
+        else:
+            st.caption("No resume rows were returned for this visitor in this render.")
 
     history_tabs = st.tabs(["Resumes", "Job Matches", "Interview Sessions", "Career Roadmaps"])
     history_sets = [
