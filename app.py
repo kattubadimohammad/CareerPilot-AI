@@ -6,6 +6,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import shutil
 import tempfile
 import uuid
@@ -360,8 +361,27 @@ with st.sidebar:
         if diagnostics.get("last_failover_diagnostics"):
             st.markdown("**Recent Attempt / Failover Log:**")
             for item in diagnostics["last_failover_diagnostics"]:
-                err_detail = f" — {item.get('error', '')}" if item.get('error') else ""
-                st.write(f"- `{item['model']}`: {item['status']}{err_detail}")
+                st.write(f"- `{item['model']}`: {item['status']}")
+                error_text = str(item.get("error", "") or "")
+                if error_text:
+                    if "429" in error_text or "RESOURCE_EXHAUSTED" in error_text:
+                        st.warning(
+                            "Google Gemini quota limit reached for this model. "
+                            "The app will try the configured fallback model. "
+                            "Check Google AI Studio usage and rate limits, or retry after the "
+                            "provider's stated retry interval."
+                        )
+                        quota_model = re.search(
+                            r"""['"]model['"]\s*:\s*['"]([^'"]+)['"]""",
+                            error_text,
+                        )
+                        if quota_model:
+                            st.caption(f"Model named in Google's quota details: `{quota_model.group(1)}`")
+                        retry_match = re.search(r"retry in ([^.;]+)", error_text, re.IGNORECASE)
+                        if retry_match:
+                            st.caption(f"Google's suggested retry interval: {retry_match.group(1).strip()}")
+                    else:
+                        st.caption(f"Diagnostic detail: {error_text}")
         if diagnostics.get("last_error_safe"):
             st.caption(f"ℹ️ {diagnostics['last_error_safe']}")
         st.caption("For security, the API key value is never displayed.")
